@@ -27,7 +27,8 @@ class SalesOrderController extends Controller
 
         $query = SalesOrder::query()
             ->with(['customer:id,name,code,gst_no,business_type'])
-            ->withCount('vouchers');
+            ->withCount('vouchers')
+            ->withSum('vouchers as dispatched_ton', 'actual_ton');
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
@@ -44,9 +45,10 @@ class SalesOrderController extends Controller
         }
 
         if ($status === 'open') {
-            $query->where('is_active', true)->whereRaw('(select count(*) from vouchers where vouchers.sales_order_id = sales_orders.id) < trips_quantity');
+            $query->where('is_active', true);
+            $this->whereRemainingCapacity($query, true);
         } elseif ($status === 'completed') {
-            $query->whereRaw('(select count(*) from vouchers where vouchers.sales_order_id = sales_orders.id) >= trips_quantity');
+            $this->whereRemainingCapacity($query, false);
         } elseif ($status === 'inactive') {
             $query->where('is_active', false);
         }
@@ -165,11 +167,37 @@ class SalesOrderController extends Controller
         $data = $this->validated($request, $salesOrder->id, false);
         $data['so_number'] = $salesOrder->so_number;
         $usedTrips = $salesOrder->vouchers()->count();
+        $newBillingType = $data['billing_type'] ?? 'trip';
 
-        if ((int) $data['trips_quantity'] < $usedTrips) {
+        // Ton orders have no trip-count limit. The legacy trips_quantity column
+        // stays 0 for ton orders because existing DBs have a NOT NULL constraint.
+        if ($newBillingType === 'trip' && (int) $data['trips_quantity'] < $usedTrips) {
             throw ValidationException::withMessages([
                 'trips_quantity' => "Trips Quantity cannot be less than {$usedTrips}; those voucher trips already exist.",
             ]);
+        }
+
+        $oldBillingType = $salesOrder->billing_type ?? 'trip';
+        if ($usedTrips > 0 && $newBillingType !== $oldBillingType) {
+            throw ValidationException::withMessages([
+                'billing_type' => 'Billing type cannot be changed after vouchers have been created for this SO.',
+            ]);
+        }
+        if ($newBillingType === 'ton') {
+            $usedTonnage = (float) $salesOrder->vouchers()->sum('actual_ton');
+            if ((int) round((float) $data['total_ton'] * 1000) < (int) round($usedTonnage * 1000)) {
+                throw ValidationException::withMessages([
+                    'total_ton' => 'Ordered Total Ton cannot be less than already dispatched '.number_format($usedTonnage, 3).' MT.',
+                ]);
+            }
+        }
+        if ($salesOrder->invoiceBatches()->exists()) {
+            if ($newBillingType !== $oldBillingType || ($newBillingType === 'ton' &&
+                abs((float) $salesOrder->rate_per_ton - (float) $data['rate_per_ton']) > 0.0001)) {
+                throw ValidationException::withMessages([
+                    'rate_per_ton' => 'Billing type / Rate per Ton is locked once an invoice exists. Existing bills must retain their original rate.',
+                ]);
+            }
         }
 
         $salesOrder->update($this->calculatedPayload($data));
@@ -200,12 +228,15 @@ class SalesOrderController extends Controller
         $query = SalesOrder::query()
             ->with('customer:id,name,code')
             ->withCount('vouchers')
+            ->withSum('vouchers as dispatched_ton', 'actual_ton')
             ->where(function ($q) use ($includeId) {
                 $q->where(function ($inner) {
-                    $inner->where('is_active', true)
-                        ->whereRaw('(select count(*) from vouchers where vouchers.sales_order_id = sales_orders.id) < trips_quantity');
+                    $inner->where('is_active', true);
+                    $this->whereRemainingCapacity($inner, true);
                 });
                 if ($includeId) {
+                    // Already-selected SO may be shown while editing its voucher,
+                    // even when that order is now completed/inactive.
                     $q->orWhere('id', $includeId);
                 }
             });
@@ -222,12 +253,19 @@ class SalesOrderController extends Controller
         $items = $query->orderByDesc('so_date')->orderByDesc('id')->limit(100)->get()->map(function (SalesOrder $order) {
             $used = (int) $order->vouchers_count;
             $remaining = max(0, (int) $order->trips_quantity - $used);
+            $isTon = ($order->billing_type ?? 'trip') === 'ton';
+            $dispatchedTon = round((float) ($order->dispatched_ton ?? 0), 3);
+            $orderedTon = round((float) ($order->total_ton ?? 0), 3);
+            $remainingTon = max(0, round($orderedTon - $dispatchedTon, 3));
+            $fmtTon = static fn (float $value) => rtrim(rtrim(number_format($value, 3, '.', ''), '0'), '.');
             $customer = $order->customer?->name ?: '-';
 
             return [
                 'id' => $order->id,
                 'name' => $order->so_number,
-                'label' => $order->so_number.' · '.$customer.' · '.$order->from_location.' → '.$order->to_location.' · Remaining '.$remaining.'/'.$order->trips_quantity,
+                'label' => $order->so_number.($isTon ? ' ('.$fmtTon($dispatchedTon).'/'.$fmtTon($orderedTon).' MT)' : '')
+                    .' · '.$customer.' · '.$order->from_location.' → '.$order->to_location
+                    .' · Remaining '.($isTon ? $fmtTon($remainingTon).' MT' : $remaining.'/'.$order->trips_quantity.' trips'),
                 'so_number' => $order->so_number,
                 'customer_id' => $order->customer_id,
                 'customer_name' => $customer,
@@ -235,8 +273,14 @@ class SalesOrderController extends Controller
                 'to_location' => $order->to_location,
                 'trips_quantity' => (int) $order->trips_quantity,
                 'used_trips' => $used,
-                'remaining_trips' => $remaining,
+                'remaining_trips' => $isTon ? null : $remaining,
+                'remaining_ton' => $remainingTon,
+                'is_completed' => $isTon ? $remainingTon <= 0 : $remaining <= 0,
                 'per_trip_cost' => (float) $order->per_trip_cost,
+                'billing_type' => $order->billing_type ?: 'trip',
+                'total_ton' => (float) ($order->total_ton ?? 0),
+                'rate_per_ton' => (float) ($order->rate_per_ton ?? 0),
+                'dispatched_ton' => (float) ($order->dispatched_ton ?? 0),
             ];
         });
 
@@ -260,15 +304,19 @@ class SalesOrderController extends Controller
             ? ['required', 'string', 'max:150', Rule::unique('sales_orders', 'so_number')->ignore($id)]
             : ['nullable', 'string', 'max:150'];
 
+        $request->merge(['billing_type' => $request->input('billing_type') ?: 'trip']);
         $data = $request->validate([
+            'billing_type' => ['required', Rule::in(['trip', 'ton'])],
+            'total_ton' => ['required_if:billing_type,ton', 'nullable', 'numeric', 'gt:0', 'max:999999999.999', 'decimal:0,3'],
+            'rate_per_ton' => ['required_if:billing_type,ton', 'nullable', 'numeric', 'gt:0', 'max:999999999999.99'],
             'so_number' => $soNumberRules,
             'so_date' => ['required', 'date'],
             'customer_id' => ['required', 'integer', 'exists:customers,id'],
             'from_location' => ['required', 'string', 'max:180'],
             'to_location' => ['required', 'string', 'max:180'],
             'description' => ['required', 'string', 'max:4000'],
-            'trips_quantity' => ['required', 'integer', 'min:1', 'max:10000'],
-            'per_trip_cost' => ['required', 'numeric', 'min:0', 'max:999999999999.99'],
+            'trips_quantity' => ['required_if:billing_type,trip', 'nullable', 'integer', 'min:1', 'max:10000'],
+            'per_trip_cost' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'tax_mode' => ['required', Rule::in(['rcm', 'hiring', 'gst', 'na'])],
             'gst_rate' => ['required', 'numeric', Rule::in([0, 5, 12, 18])],
             'other_charges' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
@@ -291,9 +339,16 @@ class SalesOrderController extends Controller
             $rate = 0.0;
         }
 
-        $trips = (int) $data['trips_quantity'];
-        $perTrip = (float) $data['per_trip_cost'];
-        $value = round($trips * $perTrip, 2);
+        $billingType = $data['billing_type'] ?? 'trip';
+        // Database trips_quantity is NOT NULL. Store zero for Ton-Based SOs;
+        // dispatch completion for them is governed exclusively by total MT.
+        $trips = $billingType === 'ton' ? 0 : (int) ($data['trips_quantity'] ?? 0);
+        $totalTon = $billingType === 'ton' ? round((float) $data['total_ton'], 3) : null;
+        $ratePerTon = $billingType === 'ton' ? round((float) $data['rate_per_ton'], 2) : null;
+        $perTrip = $billingType === 'ton' ? 0.0 : (float) ($data['per_trip_cost'] ?? 0);
+        $value = $billingType === 'ton'
+            ? round($totalTon * $ratePerTon, 2)
+            : round($trips * $perTrip, 2);
         $gstAmount = round($value * $rate / 100, 2);
         $other = round((float) ($data['other_charges'] ?? 0), 2);
 
@@ -306,6 +361,9 @@ class SalesOrderController extends Controller
             'description' => trim($data['description']),
             'trips_quantity' => $trips,
             'per_trip_cost' => $perTrip,
+            'billing_type' => $billingType,
+            'total_ton' => $totalTon,
+            'rate_per_ton' => $ratePerTon,
             'value' => $value,
             'gst_rate_id' => null,
             'tax_mode' => $taxMode,
@@ -316,6 +374,27 @@ class SalesOrderController extends Controller
             'is_active' => (bool) ($data['is_active'] ?? false),
             ...array_filter(['created_by' => $data['created_by'] ?? null], fn ($v) => $v !== null),
         ];
+    }
+
+    /**
+     * Open/Completed SO filters must use the SAME rule as Voucher saveAll:
+     * ton orders use SUM(actual_ton), trip orders use COUNT(vouchers).
+     */
+    private function whereRemainingCapacity($query, bool $isOpen): void
+    {
+        $operator = $isOpen ? '<' : '>=';
+        $query->where(function ($capacity) use ($operator) {
+            $capacity->where(function ($ton) use ($operator) {
+                $ton->where('billing_type', 'ton')
+                    ->whereRaw('COALESCE((SELECT SUM(v.actual_ton) FROM vouchers v WHERE v.sales_order_id = sales_orders.id), 0) '
+                        .$operator.' COALESCE(sales_orders.total_ton, 0)');
+            })->orWhere(function ($trip) use ($operator) {
+                $trip->where(function ($type) {
+                    $type->where('billing_type', '!=', 'ton')->orWhereNull('billing_type');
+                })->whereRaw('(SELECT COUNT(*) FROM vouchers v WHERE v.sales_order_id = sales_orders.id) '
+                    .$operator.' sales_orders.trips_quantity');
+            });
+        });
     }
 
     private function isGovernmentCustomer(Customer $customer): bool

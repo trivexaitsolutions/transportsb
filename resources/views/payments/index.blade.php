@@ -4,9 +4,11 @@
 
 @push('styles')
 <style>
-.payment-workspace{min-height:calc(100vh - 56px);background:#f8fafc;padding:16px}.payment-panel{border:1px solid #cbd5e1;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.05)}.payment-head{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #cbd5e1;background:#f8fafc;padding:11px 14px}.payment-head h1{font-size:17px;font-weight:900}.payment-head p{font-size:11px;font-weight:600;color:#64748b}.payment-head-actions{display:flex;align-items:center;gap:8px}.add-payment-btn{height:34px;border:1px solid #047857;background:#08765b;color:#fff;padding:0 14px;font-size:11px;font-weight:900;white-space:nowrap}.add-payment-btn:focus{outline:none;box-shadow:0 0 0 2px #a7f3d0}.close-workspace-btn{height:34px;width:34px;border:1px solid #cbd5e1;background:#fff;font-weight:900}.history-head{display:flex;align-items:end;gap:9px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid #cbd5e1;background:#f8fafc}.filter-field{min-width:140px}.filter-field.party-filter{min-width:250px}.filter-field label{display:block;margin-bottom:4px;font-size:10px;font-weight:900;text-transform:uppercase;color:#475569}.pay-input{width:100%;height:38px;border:1px solid #94a3b8;background:#fff;padding:0 9px;font-size:12px;font-weight:700;outline:none}.pay-input:focus{border-color:#047857;box-shadow:0 0 0 2px #d1fae5}.filter-party-selector{position:relative;text-align:left;padding-right:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.filter-party-selector:after{content:'⌄';position:absolute;right:10px;top:50%;transform:translateY(-53%);color:#475569;font-size:14px}.filter-party-selector.empty{color:#475569;font-weight:700}.filter-btn{height:36px;border:1px solid #94a3b8;background:#fff;padding:0 13px;font-size:11px;font-weight:900}.filter-btn.primary{border-color:#047857;background:#ecfdf5;color:#065f46}.history-summary{margin-left:auto;text-align:right;font-size:11px;font-weight:800;color:#475569}.history-summary b{display:block;font-size:16px;color:#0f172a}.payment-table-wrap{overflow:auto}.payment-table{width:100%;min-width:1280px;border-collapse:collapse;font-size:12px}.payment-table th{height:32px;border-right:1px solid #aebccd;border-bottom:1px solid #94a3b8;background:#dfe7f1;padding:5px 7px;text-align:left;font-size:10px;font-weight:900;text-transform:uppercase;white-space:nowrap}.payment-table td{height:36px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;padding:6px 7px;font-weight:650;vertical-align:middle}.payment-table tr:hover td{background:#f8fafc}.money{text-align:right;font-weight:900!important;white-space:nowrap}.receipt-link{color:#1d4ed8;font-weight:900;text-decoration:underline}.delete-payment{border:0;background:transparent;color:#b91c1c;font-size:11px;font-weight:900}.empty-row{padding:24px!important;text-align:center;color:#94a3b8}.pagination-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;background:#f8fafc}.pagination-link{border:1px solid #94a3b8;background:#fff;padding:6px 11px;font-size:11px;font-weight:800}.pagination-link.disabled{opacity:.45;pointer-events:none}
+.payment-workspace{min-height:calc(100vh - 56px);background:#f8fafc;padding:16px}.payment-panel{border:1px solid #cbd5e1;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.05)}.payment-head{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #cbd5e1;background:#f8fafc;padding:11px 14px}.payment-head h1{font-size:17px;font-weight:900}.payment-head p{font-size:11px;font-weight:600;color:#64748b}.payment-head-actions{display:flex;align-items:center;gap:8px}.add-payment-btn{height:34px;border:1px solid #047857;background:#08765b;color:#fff;padding:0 14px;font-size:11px;font-weight:900;white-space:nowrap}.add-payment-btn:focus{outline:none;box-shadow:0 0 0 2px #a7f3d0}.close-workspace-btn{height:34px;width:34px;border:1px solid #cbd5e1;background:#fff;font-weight:900}.history-head{display:flex;align-items:end;gap:9px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid #cbd5e1;background:#f8fafc}.filter-field{min-width:140px}.filter-field.party-filter{min-width:250px}.filter-field label{display:block;margin-bottom:4px;font-size:10px;font-weight:900;text-transform:uppercase;color:#475569}.pay-input{width:100%;height:38px;border:1px solid #94a3b8;background:#fff;padding:0 9px;font-size:12px;font-weight:700;outline:none}.pay-input:focus{border-color:#047857;box-shadow:0 0 0 2px #d1fae5}.filter-party-selector{position:relative;text-align:left;padding-right:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.filter-party-selector:after{content:'⌄';position:absolute;right:10px;top:50%;transform:translateY(-53%);color:#475569;font-size:14px}.filter-party-selector.empty{color:#475569;font-weight:700}.filter-btn{height:36px;border:1px solid #94a3b8;background:#fff;padding:0 13px;font-size:11px;font-weight:900}.filter-btn.primary{border-color:#047857;background:#ecfdf5;color:#065f46}.history-summary{margin-left:auto;text-align:right;font-size:11px;font-weight:800;color:#475569}.history-summary b{display:block;font-size:16px;color:#0f172a}.payment-table-wrap{overflow:auto}.payment-table{width:100%;min-width:1280px;border-collapse:collapse;font-size:12px}.payment-table th{height:32px;border-right:1px solid #aebccd;border-bottom:1px solid #94a3b8;background:#dfe7f1;padding:5px 7px;text-align:left;font-size:10px;font-weight:900;text-transform:uppercase;white-space:nowrap}.payment-table td{height:36px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;padding:6px 7px;font-weight:650;vertical-align:middle}.payment-table tr:hover td{background:#f8fafc}.money{text-align:right;font-weight:900!important;white-space:nowrap}.receipt-link{color:#1d4ed8;font-weight:900;text-decoration:underline}.party-ledger-link{color:#0f4ca8;font-weight:900;text-decoration:underline;text-underline-offset:2px}.party-ledger-link:hover{color:#047857}.receipt-print-link{border:0;background:transparent;color:#1d4ed8;font-size:11px;font-weight:900;text-decoration:underline;cursor:pointer}.delete-payment{border:0;background:transparent;color:#b91c1c;font-size:11px;font-weight:900}.empty-row{padding:24px!important;text-align:center;color:#94a3b8}.pagination-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;background:#f8fafc}.pagination-link{border:1px solid #94a3b8;background:#fff;padding:6px 11px;font-size:11px;font-weight:800}.pagination-link.disabled{opacity:.45;pointer-events:none}
 
 .payment-modal-backdrop{position:fixed;inset:0;z-index:240;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:16px}.payment-modal-backdrop.hidden{display:none!important}.payment-modal{width:min(760px,96vw);max-height:94vh;overflow:auto;background:#fff;border:1px solid #64748b;box-shadow:0 24px 70px rgba(15,23,42,.35)}.payment-modal-head{display:flex;align-items:center;justify-content:space-between;background:#055b46;color:#fff;padding:11px 15px}.payment-modal-head h2{font-size:15px;font-weight:900}.payment-modal-close{height:28px;width:28px;border:0;background:transparent;color:#fff;font-size:21px;font-weight:900;line-height:1}.payment-modal-body{padding:14px}.payment-entry-grid{display:grid;grid-template-columns:1.6fr 1fr;gap:10px}.pay-field.full{grid-column:1/-1}.pay-field label{display:block;margin-bottom:4px;font-size:10px;font-weight:900;text-transform:uppercase;color:#475569}.pay-field-label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}.pay-field-label label{margin-bottom:0}.party-outstanding{display:inline-flex;align-items:center;gap:4px;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;padding:3px 7px;font-size:10px;font-weight:900;white-space:nowrap}.party-outstanding.empty{border-color:#cbd5e1;background:#f8fafc;color:#64748b}.party-outstanding b{font-size:11px}.pay-file{padding:7px 6px;font-size:11px}.payment-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0}.modal-btn{height:36px;border:1px solid #94a3b8;background:#fff;padding:0 15px;font-size:11px;font-weight:900}.modal-btn.primary{border-color:#047857;background:#08765b;color:#fff}.payment-help{margin-top:9px;font-size:10px;font-weight:700;color:#64748b}.party-selector-btn{width:100%;height:38px;border:1px solid #94a3b8;background:#fff;padding:0 34px 0 9px;font-size:12px;font-weight:800;text-align:left;outline:none;position:relative}.party-selector-btn:after{content:'⌄';position:absolute;right:10px;top:50%;transform:translateY(-53%);color:#475569;font-size:14px}.party-selector-btn.empty{color:#64748b;font-weight:700}.party-selector-btn:focus{border-color:#047857;box-shadow:0 0 0 2px #d1fae5;background:#ecfdf5}.bill-field.hidden{display:none}.bill-summary{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;border:1px solid #cbd5e1;background:#f8fafc;padding:9px}.bill-summary.hidden{display:none}.bill-summary small{display:block;font-size:9px;font-weight:900;text-transform:uppercase;color:#64748b}.bill-summary b{font-size:13px;color:#0f172a}.validation-box{margin-bottom:12px;border:1px solid #fecaca;background:#fef2f2;padding:9px 11px;color:#991b1b;font-size:11px;font-weight:700}.conditional-field.hidden{display:none}.cheque-status-select{height:30px;border:1px solid #94a3b8;background:#fff;padding:0 6px;font-size:11px;font-weight:800}.status-deposited{color:#92400e}.status-cleared{color:#047857}.posted-note{display:block;margin-top:2px;font-size:9px;font-weight:800;color:#64748b}
+
+.receipt-print-backdrop{position:fixed;inset:0;z-index:285;background:rgba(15,23,42,.66);display:flex;align-items:center;justify-content:center;padding:18px}.receipt-print-backdrop.hidden{display:none!important}.receipt-print-modal{width:min(980px,96vw);height:min(92vh,900px);background:#fff;border:1px solid #475569;box-shadow:0 24px 80px rgba(15,23,42,.38);display:flex;flex-direction:column}.receipt-print-head{height:46px;flex:0 0 46px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#055b46;color:#fff}.receipt-print-head h2{font-size:14px;font-weight:900}.receipt-print-actions{margin-left:auto;display:flex;gap:7px}.receipt-print-actions button{height:30px;border:1px solid rgba(255,255,255,.65);background:#fff;color:#064e3b;padding:0 12px;font-size:11px;font-weight:900}.receipt-print-actions .close{width:31px;padding:0;background:transparent;color:#fff}.receipt-print-frame{width:100%;height:100%;border:0;background:#e5e7eb}
 
 @media(max-width:850px){.payment-workspace{padding:8px}.history-summary{width:100%;margin-left:0;text-align:left}.payment-entry-grid{grid-template-columns:1fr}}@media(max-width:560px){.payment-head{align-items:flex-start}.payment-head-actions{flex-wrap:wrap;justify-content:flex-end}.filter-field,.filter-field.party-filter{width:100%}}
 </style>
@@ -86,6 +88,7 @@
                         <th style="width:55px">Sr</th>
                         <th style="width:115px">Date</th>
                         <th>{{ $partyLabel }}</th>
+                        <th style="width:190px">Company</th>
                         <th style="width:190px">Payment Against</th>
                         <th style="width:140px;text-align:right">{{ $paymentType === 'customer' ? 'Gross Amount' : 'Amount' }}</th>
                         @if($paymentType === 'customer')
@@ -98,77 +101,149 @@
                         <th style="width:170px">Reference</th>
                         <th style="width:130px">Receipt</th>
                         <th>Remarks</th>
+                        @if($paymentType === 'customer')<th style="width:70px;text-align:center">Print</th>@endif
                         <th style="width:80px;text-align:center">Delete</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($payments as $payment)
-                        <tr>
-                            <td class="text-center font-bold">{{ ($payments->firstItem() ?? 1) + $loop->index }}</td>
-                            <td class="whitespace-nowrap">{{ $payment->payment_date?->format('d-m-Y') }}</td>
-                            <td><b>{{ $payment->{$partyRelation}?->name ?? '-' }}</b>@if($payment->{$partyRelation}?->code)<span class="ml-1 text-[10px] text-slate-500">({{ $payment->{$partyRelation}->code }})</span>@endif</td>
-                            <td>
-                                @if(($payment->payment_type ?? 'on_account') === 'against_bill')
-                                    <b>Against Bill</b><br>
-                                    <span class="text-[10px] text-slate-500">
-                                        @if($paymentType === 'customer')
-                                            {{ $payment->invoiceBatch?->bill_no ?: '-' }}
-                                        @else
-                                            {{ $payment->voucher?->lr_no ?: ($payment->voucher?->sr_no ? 'SR-'.$payment->voucher->sr_no : '-') }}
-                                        @endif
-                                    </span>
-                                @else
-                                    <b>On Account</b>
-                                @endif
-                            </td>
-                            <td class="money">₹{{ number_format((float) $payment->amount, 2) }}</td>
-                            @if($paymentType === 'customer')
-                            <td class="money">
-                                @if((float)($payment->tds_percent ?? 0) > 0)
-                                    {{ rtrim(rtrim(number_format((float)$payment->tds_percent, 2, '.', ''), '0'), '.') }}%<br>
-                                    <span class="text-[10px] text-slate-500">₹{{ number_format((float)($payment->tds_amount ?? 0), 2) }}</span>
-                                @else
-                                    <span class="text-slate-400">-</span>
-                                @endif
-                            </td>
-                            <td class="money">₹{{ number_format((float)($payment->net_amount ?? $payment->amount), 2) }}</td>
-                            @endif
-                            <td>{{ $payment->payment_mode ?: '-' }}</td>
-                            <td>{{ $payment->bank ? (($payment->bank->company?->name ? $payment->bank->company->name.' · ' : '').$payment->bank->name) : '-' }}</td>
-                            <td>
-                                @if(strtolower((string)$payment->payment_mode) === 'cheque')
-                                    <form method="POST" action="{{ route($chequeStatusRouteName, $payment) }}" class="inline" data-cheque-status-form>
-                                        @csrf @method('PATCH')
-                                        <select name="cheque_status" class="cheque-status-select {{ $payment->cheque_status === 'cleared' ? 'status-cleared' : 'status-deposited' }}" onchange="this.form.submit()">
-                                            <option value="deposited" @selected(($payment->cheque_status ?? 'deposited') === 'deposited')>Deposited</option>
-                                            <option value="cleared" @selected($payment->cheque_status === 'cleared')>Cleared</option>
-                                        </select>
-                                        <span class="posted-note">{{ $payment->cheque_status === 'cleared' ? 'Posted to ledger/bank' : 'Not posted yet' }}</span>
+                    <?php if ($payments->count() > 0): ?>
+                        <?php foreach ($payments as $paymentIndex => $payment): ?>
+                            <?php
+                                $rowCompany = $payment->company
+                                    ?? ($paymentType === 'customer'
+                                        ? optional($payment->invoiceBatch)->company
+                                        : optional($payment->voucher)->company)
+                                    ?? optional($payment->bank)->company;
+
+                                $party = $payment->{$partyRelation};
+                                $isAgainstBill = ($payment->payment_type ?? 'on_account') === 'against_bill';
+                                $isCustomerRow = $paymentType === 'customer';
+                                $isChequeRow = strtolower((string) $payment->payment_mode) === 'cheque';
+                            ?>
+                            <tr>
+                                <td class="text-center font-bold">{{ ($payments->firstItem() ?? 1) + $paymentIndex }}</td>
+                                <td class="whitespace-nowrap">{{ $payment->payment_date?->format('d-m-Y') }}</td>
+
+                                <td>
+                                    <?php if ($isCustomerRow && $payment->customer): ?>
+                                        <a class="party-ledger-link"
+                                           href="{{ route('ledgers.customers.index', ['customer_id' => $payment->customer_id]) }}"
+                                           title="Open Customer Ledger">
+                                            {{ $payment->customer->name }}
+                                            <?php if ($payment->customer->code): ?>
+                                                <span class="ml-1 text-[10px]">({{ $payment->customer->code }})</span>
+                                            <?php endif; ?>
+                                        </a>
+                                    <?php else: ?>
+                                        <b>{{ $party?->name ?? '-' }}</b>
+                                        <?php if ($party?->code): ?>
+                                            <span class="ml-1 text-[10px] text-slate-500">({{ $party->code }})</span>
+                                        <?php endif; ?>
+                                    <?php endif; ?>
+                                </td>
+
+                                <td><b>{{ $rowCompany?->name ?: '-' }}</b></td>
+
+                                <td>
+                                    <?php if ($isAgainstBill): ?>
+                                        <b>Against Bill</b><br>
+                                        <span class="text-[10px] text-slate-500">
+                                            <?php if ($isCustomerRow): ?>
+                                                {{ $payment->invoiceBatch?->bill_no ?: '-' }}
+                                            <?php else: ?>
+                                                {{ $payment->voucher?->lr_no ?: ($payment->voucher?->sr_no ? 'SR-'.$payment->voucher->sr_no : '-') }}
+                                            <?php endif; ?>
+                                        </span>
+                                    <?php else: ?>
+                                        <b>On Account</b>
+                                    <?php endif; ?>
+                                </td>
+
+                                <td class="money">₹{{ number_format((float) $payment->amount, 2) }}</td>
+
+                                <?php if ($isCustomerRow): ?>
+                                    <td class="money">
+                                        <?php if ((float)($payment->tds_percent ?? 0) > 0): ?>
+                                            {{ rtrim(rtrim(number_format((float)$payment->tds_percent, 2, '.', ''), '0'), '.') }}%<br>
+                                            <span class="text-[10px] text-slate-500">₹{{ number_format((float)($payment->tds_amount ?? 0), 2) }}</span>
+                                        <?php else: ?>
+                                            <span class="text-slate-400">-</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="money">₹{{ number_format((float)($payment->net_amount ?? $payment->amount), 2) }}</td>
+                                <?php endif; ?>
+
+                                <td>{{ $payment->payment_mode ?: '-' }}</td>
+
+                                <td>
+                                    {{ $payment->bank
+                                        ? (($payment->bank->company?->name ? $payment->bank->company->name.' · ' : '').$payment->bank->name)
+                                        : '-' }}
+                                </td>
+
+                                <td>
+                                    <?php if ($isChequeRow): ?>
+                                        <form method="POST"
+                                              action="{{ route($chequeStatusRouteName, $payment) }}"
+                                              class="inline"
+                                              data-cheque-status-form>
+                                            @csrf
+                                            @method('PATCH')
+                                            <select name="cheque_status"
+                                                    class="cheque-status-select {{ $payment->cheque_status === 'cleared' ? 'status-cleared' : 'status-deposited' }}"
+                                                    onchange="this.form.submit()">
+                                                <option value="deposited" {{ ($payment->cheque_status ?? 'deposited') === 'deposited' ? 'selected' : '' }}>Deposited</option>
+                                                <option value="cleared" {{ $payment->cheque_status === 'cleared' ? 'selected' : '' }}>Cleared</option>
+                                            </select>
+                                            <span class="posted-note">{{ $payment->cheque_status === 'cleared' ? 'Posted to ledger/bank' : 'Not posted yet' }}</span>
+                                        </form>
+                                    <?php else: ?>
+                                        <span class="text-slate-400">-</span>
+                                    <?php endif; ?>
+                                </td>
+
+                                <td>{{ $payment->reference ?: '-' }}</td>
+
+                                <td>
+                                    <?php if ($payment->attachment_path): ?>
+                                        <a class="receipt-link"
+                                           href="{{ route($attachmentRouteName, $payment) }}"
+                                           target="_blank"
+                                           rel="noopener">View Receipt</a>
+                                    <?php else: ?>
+                                        <span class="text-slate-400">-</span>
+                                    <?php endif; ?>
+                                </td>
+
+                                <td>{{ $payment->remarks ?: '-' }}</td>
+
+                                <?php if ($isCustomerRow): ?>
+                                    <td class="text-center">
+                                        <button type="button"
+                                                class="receipt-print-link"
+                                                data-customer-receipt-print
+                                                data-print-url="{{ route('payments.customers.print', $payment) }}">Print</button>
+                                    </td>
+                                <?php endif; ?>
+
+                                <td class="text-center">
+                                    <form method="POST"
+                                          action="{{ route($destroyRouteName, $payment) }}"
+                                          data-delete-payment-form>
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="delete-payment">Delete</button>
                                     </form>
-                                @else
-                                    <span class="text-slate-400">-</span>
-                                @endif
-                            </td>
-                            <td>{{ $payment->reference ?: '-' }}</td>
-                            <td>
-                                @if($payment->attachment_path)
-                                    <a class="receipt-link" href="{{ route($attachmentRouteName, $payment) }}" target="_blank" rel="noopener">View Receipt</a>
-                                @else
-                                    <span class="text-slate-400">-</span>
-                                @endif
-                            </td>
-                            <td>{{ $payment->remarks ?: '-' }}</td>
-                            <td class="text-center">
-                                <form method="POST" action="{{ route($destroyRouteName, $payment) }}" data-delete-payment-form>
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="delete-payment">Delete</button>
-                                </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <tr>
+                            <td colspan="{{ $paymentType === 'customer' ? 16 : 13 }}" class="empty-row">
+                                No {{ $paymentType === 'customer' ? 'receipts' : 'payments' }} found for the selected filters.
                             </td>
                         </tr>
-                    @empty
-                        <tr><td colspan="{{ $paymentType === 'customer' ? 14 : 12 }}" class="empty-row">No {{ $paymentType === 'customer' ? 'receipts' : 'payments' }} found for the selected filters.</td></tr>
-                    @endforelse
+                    <?php endif; ?>
                 </tbody>
             </table>
         </div>
@@ -262,12 +337,22 @@
                             @endforeach
                         </select>
                     </div>
+                    <div id="companyFieldWrap" class="pay-field">
+                        <label for="paymentCompany">Company *</label>
+                        <select id="paymentCompany" name="company_id" class="pay-input">
+                            <option value="">Select Company</option>
+                            @foreach($companies as $company)
+                                <option value="{{ $company->id }}" @selected((string)old('company_id') === (string)$company->id)>{{ $company->name }}</option>
+                            @endforeach
+                        </select>
+                        <div id="companySourceText" class="mt-1 text-[10px] font-bold text-slate-500">Company will be identified from Bill/LR or Bank where possible.</div>
+                    </div>
                     <div id="bankFieldWrap" class="pay-field conditional-field hidden">
                         <label for="paymentBank">Bank *</label>
                         <select id="paymentBank" name="bank_id" class="pay-input">
                             <option value="">Select Bank</option>
                             @foreach($banks as $bank)
-                                <option value="{{ $bank->id }}" @selected((string)old('bank_id', $defaultBankId) === (string)$bank->id)>{{ $bank->company?->name ? $bank->company->name.' · ' : '' }}{{ $bank->name }}</option>
+                                <option value="{{ $bank->id }}" data-company-id="{{ $bank->company_id }}" @selected((string)old('bank_id', $defaultBankId) === (string)$bank->id)>{{ $bank->company?->name ? $bank->company->name.' · ' : '' }}{{ $bank->name }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -292,7 +377,7 @@
                     </div>
                 </div>
 
-                <div class="payment-help">Enter: {{ $paymentType === 'customer' ? 'Customer' : 'Supplier' }} → Payment Against → Bill/LR (when required) → Date → Amount{{ $paymentType === 'customer' ? ' → TDS' : '' }} → Mode → Bank/Cheque Status (when required) → Reference → Attachment → Remarks → Save · Esc Close · Ctrl+S Save · Receipt supports PDF/JPG/PNG/WEBP up to 10 MB.</div>
+                <div class="payment-help">Enter: {{ $paymentType === 'customer' ? 'Customer' : 'Supplier' }} → Payment Against → Bill/LR (when required) → Date → Amount{{ $paymentType === 'customer' ? ' → TDS' : '' }} → Mode → Company/Bank (auto where possible) → Cheque Status (when required) → Reference → Attachment → Remarks → Save · Esc Close · Ctrl+S Save · Receipt supports PDF/JPG/PNG/WEBP up to 10 MB.</div>
 
                 <div class="payment-modal-actions">
                     <button type="button" id="cancelPaymentModal" class="modal-btn">Cancel</button>
@@ -302,6 +387,21 @@
         </div>
     </div>
 </div>
+
+@if($paymentType === 'customer')
+<div id="customerReceiptPrintModal" class="receipt-print-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="customerReceiptPrintTitle">
+    <div class="receipt-print-modal">
+        <div class="receipt-print-head">
+            <h2 id="customerReceiptPrintTitle">Customer Receipt Print Preview</h2>
+            <div class="receipt-print-actions">
+                <button type="button" id="customerReceiptPrintNow">Print</button>
+                <button type="button" id="closeCustomerReceiptPrint" class="close" aria-label="Close">×</button>
+            </div>
+        </div>
+        <iframe id="customerReceiptPrintFrame" class="receipt-print-frame" src="about:blank" title="Customer Receipt Print Preview"></iframe>
+    </div>
+</div>
+@endif
 @endsection
 
 @push('scripts')
@@ -309,6 +409,12 @@
 document.addEventListener('DOMContentLoaded', () => {
     const modal = document.getElementById('paymentModalBackdrop');
     const openBtn = document.getElementById('openPaymentModal');
+    const receiptPrintModal = document.getElementById('customerReceiptPrintModal');
+    const receiptPrintFrame = document.getElementById('customerReceiptPrintFrame');
+    const receiptPrintNow = document.getElementById('customerReceiptPrintNow');
+    const closeReceiptPrint = document.getElementById('closeCustomerReceiptPrint');
+    let receiptPrintOpener = null;
+    let receiptAutoPrintPending = false;
     const filterPartyInput = document.getElementById('filterParty');
     const filterPartyButton = document.getElementById('filterPartyButton');
     const filterPartyText = document.getElementById('filterPartyText');
@@ -332,6 +438,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const netReceiptAmount = document.getElementById('netReceiptAmount');
     const tdsAmountText = document.getElementById('tdsAmountText');
     const mode = document.getElementById('paymentMode');
+    const company = document.getElementById('paymentCompany');
+    const companySourceText = document.getElementById('companySourceText');
     const bank = document.getElementById('paymentBank');
     const bankFieldWrap = document.getElementById('bankFieldWrap');
     const chequeStatus = document.getElementById('chequeStatus');
@@ -381,15 +489,82 @@ document.addEventListener('DOMContentLoaded', () => {
     const partyKey = isCustomerPayment ? 'customer_id' : 'supplier_id';
     const bankModes = ['neft','rtgs','upi','bank','bank transfer'];
     const modeKey = () => String(mode?.value || '').trim().toLowerCase();
+    const needsBankForMode = () => bankModes.includes(modeKey()) || modeKey() === 'cheque';
+    const selectedBankCompanyId = () => String(bank?.selectedOptions?.[0]?.dataset?.companyId || '');
+    const selectedAllocationCompanyId = () => String(selectedBill()?.company_id || '');
+
+    const setCompanyMode = (companyId = '', source = 'manual') => {
+        if (!company) return;
+
+        const auto = source !== 'manual';
+        company.disabled = auto;
+        company.required = !auto;
+
+        if (companyId) company.value = String(companyId);
+        else if (auto) company.value = '';
+
+        if (companySourceText) {
+            companySourceText.textContent =
+                source === 'bill' ? 'Auto selected from selected Bill / LR.'
+                : source === 'bank' ? 'Auto selected from selected Company Bank.'
+                : 'Select Company manually for this On Account cash/non-bank payment.';
+        }
+    };
+
+    const filterBankOptions = companyId => {
+        if (!bank) return;
+        const wanted = String(companyId || '');
+        let selectedStillAllowed = !bank.value;
+
+        Array.from(bank.options).forEach(option => {
+            if (!option.value) {
+                option.hidden = false;
+                return;
+            }
+
+            const allowed = !wanted || String(option.dataset.companyId || '') === wanted;
+            option.hidden = !allowed;
+            if (allowed && option.value === bank.value) selectedStillAllowed = true;
+        });
+
+        if (!selectedStillAllowed) bank.value = '';
+    };
+
+    const refreshCompanyAndBank = () => {
+        if (!company) return;
+
+        const againstBill = paymentAgainst?.value === 'against_bill';
+        const allocationCompanyId = againstBill ? selectedAllocationCompanyId() : '';
+        const needsBank = needsBankForMode();
+
+        if (againstBill && allocationCompanyId) {
+            setCompanyMode(allocationCompanyId, 'bill');
+            filterBankOptions(allocationCompanyId);
+            return;
+        }
+
+        if (needsBank) {
+            filterBankOptions('');
+            const bankCompanyId = selectedBankCompanyId();
+            setCompanyMode(bankCompanyId, 'bank');
+            return;
+        }
+
+        filterBankOptions('');
+        setCompanyMode(company.value || @json((string)old('company_id', '')), 'manual');
+    };
+
     const refreshModeFields = () => {
         const key = modeKey();
-        const needsBank = bankModes.includes(key) || key === 'cheque';
+        const needsBank = needsBankForMode();
         const cheque = key === 'cheque';
         bankFieldWrap?.classList.toggle('hidden', !needsBank);
         chequeStatusWrap?.classList.toggle('hidden', !cheque);
         if (bank) bank.required = needsBank;
         if (chequeStatus) chequeStatus.required = cheque;
+        if (!needsBank && bank) bank.value = '';
         if (!cheque && chequeStatus) chequeStatus.value = 'deposited';
+        refreshCompanyAndBank();
     };
 
     const refreshTds = () => {
@@ -425,6 +600,7 @@ document.addEventListener('DOMContentLoaded', () => {
         billPending.textContent = money(bill.pending_amount);
         amount.max = Number(bill.pending_amount).toFixed(2);
         amount.placeholder = 'Max ' + money(bill.pending_amount);
+        refreshCompanyAndBank();
     };
 
     const refreshBillOptions = (preferredId = '') => {
@@ -447,6 +623,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const wanted = String(preferredId || '');
         if (wanted && options.some(item => String(item.id) === wanted)) allocationId.value = wanted;
         updateBillSummary();
+        refreshCompanyAndBank();
     };
 
     const refreshPaymentAgainst = (preferredId = '') => {
@@ -463,6 +640,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (amount) amount.placeholder = '0.00';
         }
         refreshTds();
+        refreshCompanyAndBank();
     };
 
     const updatePartyOutstanding = id => {
@@ -529,11 +707,12 @@ document.addEventListener('DOMContentLoaded', () => {
         refreshPaymentAgainst();
         setTimeout(() => paymentAgainst.value === 'against_bill' ? allocationId?.focus() : date?.focus(), 0);
     });
-    allocationId?.addEventListener('change', updateBillSummary);
+    allocationId?.addEventListener('change', () => { updateBillSummary(); refreshCompanyAndBank(); });
     amount?.addEventListener('input', refreshTds);
     tdsPercent?.addEventListener('input', refreshTds);
     tdsPercent?.addEventListener('change', refreshTds);
-    mode?.addEventListener('change',()=>{refreshModeFields();setTimeout(()=>{const key=modeKey();if(bankModes.includes(key)||key==='cheque')bank?.focus();else reference?.focus();},0);});
+    mode?.addEventListener('change',()=>{refreshModeFields();setTimeout(()=>{if(needsBankForMode())bank?.focus();else if(company && !company.disabled)company.focus();else reference?.focus();},0);});
+    bank?.addEventListener('change', refreshCompanyAndBank);
 
     filterPartyButton?.addEventListener('click', () => openFilterPartySelector());
     filterPartyButton?.addEventListener('keydown', event => {
@@ -562,6 +741,45 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    const openReceiptPrint = button => {
+        if (!receiptPrintModal || !receiptPrintFrame) return;
+        receiptPrintOpener = button;
+        receiptAutoPrintPending = true;
+        receiptPrintModal.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+        receiptPrintFrame.src = button.dataset.printUrl || 'about:blank';
+    };
+    const closeReceiptPrintModal = () => {
+        if (!receiptPrintModal || !receiptPrintFrame) return;
+        receiptAutoPrintPending = false;
+        receiptPrintModal.classList.add('hidden');
+        receiptPrintFrame.src = 'about:blank';
+        document.body.style.overflow = '';
+        setTimeout(() => receiptPrintOpener?.focus?.(), 20);
+    };
+    document.querySelectorAll('[data-customer-receipt-print]').forEach(button => button.addEventListener('click', () => openReceiptPrint(button)));
+
+    receiptPrintFrame?.addEventListener('load', () => {
+        if (!receiptAutoPrintPending || receiptPrintFrame.src === 'about:blank') return;
+
+        receiptAutoPrintPending = false;
+
+        // Let the receipt finish painting inside the iframe, then open
+        // the browser print dialog automatically.
+        setTimeout(() => {
+            try {
+                receiptPrintFrame.contentWindow?.focus();
+                receiptPrintFrame.contentWindow?.print();
+            } catch (error) {}
+        }, 150);
+    });
+
+    closeReceiptPrint?.addEventListener('click', closeReceiptPrintModal);
+    receiptPrintModal?.addEventListener('mousedown', event => { if (event.target === receiptPrintModal) closeReceiptPrintModal(); });
+    receiptPrintNow?.addEventListener('click', () => {
+        try { receiptPrintFrame?.contentWindow?.focus(); receiptPrintFrame?.contentWindow?.print(); } catch (error) {}
+    });
+
     openBtn?.addEventListener('click', () => openModal(openBtn));
     closeBtn?.addEventListener('click', closeModal);
     cancelBtn?.addEventListener('click', closeModal);
@@ -588,7 +806,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    const navigationFields = [paymentAgainst, allocationId, date, amount, tdsPercent, mode, bank, chequeStatus, reference, attachment, remarks, save].filter(Boolean);
+    const navigationFields = [paymentAgainst, allocationId, date, amount, tdsPercent, mode, company, bank, chequeStatus, reference, attachment, remarks, save].filter(Boolean);
     const visibleOrder = () => navigationFields.filter(el => el.offsetParent !== null && !el.disabled);
     navigationFields.forEach(el => el.addEventListener('keydown', event => {
         if (event.key === 'Backspace' && el instanceof HTMLInputElement && el.type === 'date') {
@@ -614,6 +832,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }));
 
     window.addEventListener('keydown', event => {
+        if (receiptPrintModal && !receiptPrintModal.classList.contains('hidden')) {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                closeReceiptPrintModal();
+            }
+            return;
+        }
         if (!modal.classList.contains('hidden')) {
             if (event.key === 'Escape') {
                 event.preventDefault();

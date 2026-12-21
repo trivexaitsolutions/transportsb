@@ -10,7 +10,7 @@ class Voucher extends Model
 {
     protected $fillable = [
         'sr_no', 'lr_date', 'sales_order_id', 'company_id', 'lr_no', 'vehicle_type_id',
-        'lorry_number', 'supplier_id', 'supplier_freight', 'advance_paid', 'advance_mode', 'hamali_loading',
+        'lorry_number', 'supplier_id', 'actual_ton', 'supplier_freight', 'advance_paid', 'advance_mode', 'hamali_loading',
         'hamali_unloading', 'other_charges', 'remarks', 'description', 'created_by',
     ];
 
@@ -18,6 +18,7 @@ class Voucher extends Model
     {
         return [
             'lr_date' => 'date',
+            'actual_ton' => 'decimal:3',
             'supplier_freight' => 'decimal:2',
             'advance_paid' => 'decimal:2',
             'hamali_loading' => 'decimal:2',

@@ -14,7 +14,7 @@
     <div class="mb-4 flex flex-wrap items-end gap-3">
         <div class="mr-auto">
             <h1 class="text-xl font-black text-slate-950">SO / Sales Orders</h1>
-            <p class="mt-1 text-sm font-medium text-slate-500">Create customer orders first. Voucher trips will consume the SO trip quantity.</p>
+            <p class="mt-1 text-sm font-medium text-slate-500">Rate/Trip SOs use Trips Quantity; Ton-Based SOs dispatch vouchers until ordered MT is reached.</p>
         </div>
         <form method="GET" id="soFilterForm" class="flex flex-wrap items-end gap-2">
             <input type="hidden" name="customer_id" id="filterCustomerId" value="{{ $customerId ?: '' }}">
@@ -30,34 +30,49 @@
     <div class="so-card overflow-auto" style="max-height:calc(100vh - 205px)">
         <table class="so-table">
             <thead><tr>
-                <th>SR</th><th>SO No.</th><th>SO Date</th><th>Customer</th><th>From</th><th>To</th><th>Description / Service</th><th>Trips Qty</th><th>Used</th><th>Remaining</th><th>Per Trip Cost</th><th>Value</th><th>Tax & Other Charges</th><th>Total Amount</th><th>Status</th><th>Actions</th>
+                <th>SR</th><th>SO No.</th><th>SO Date</th><th>Customer</th><th>From</th><th>To</th><th>Description / Service</th><th>Ordered</th><th>Dispatched</th><th>Pending</th><th>Rate / Trip or Ton</th><th>Value</th><th>Tax & Other Charges</th><th>Total Amount</th><th>Status</th><th>Actions</th>
             </tr></thead>
             <tbody>
-            @forelse($items as $item)
-                @php($used=(int)$item->vouchers_count)
-                @php($remaining=max(0,(int)$item->trips_quantity-$used))
+            <?php if ($items->count() > 0): foreach ($items as $rowIndex => $item): ?>
+                <?php
+                    $isTon = ($item->billing_type ?? 'trip') === 'ton';
+                    $used = (int) $item->vouchers_count;
+                    $remaining = max(0, (int) $item->trips_quantity - $used);
+                    $orderedTon = round((float) $item->total_ton, 3);
+                    $dispatchedTon = round((float) ($item->dispatched_ton ?? 0), 3);
+                    $remainingTon = max(0, round($orderedTon - $dispatchedTon, 3));
+                    $complete = $isTon ? $remainingTon <= 0 : $remaining <= 0;
+                ?>
                 <tr tabindex="0" data-so-row>
-                    <td>{{ ($items->currentPage()-1)*$items->perPage()+$loop->iteration }}</td>
+                    <td>{{ ($items->currentPage()-1)*$items->perPage()+($rowIndex + 1) }}</td>
                     <td class="font-black"><a href="{{ route('sale.vouchers.index', ['sales_order_id' => $item->id]) }}" class="text-blue-700 hover:underline" title="Open this SO in Voucher Entry">{{ $item->so_number }}</a></td>
                     <td>{{ $item->so_date?->format('d-m-Y') }}</td>
                     <td class="font-bold">{{ $item->customer?->name }}</td>
                     <td>{{ $item->from_location }}</td><td>{{ $item->to_location }}</td>
                     <td style="max-width:320px">{{ $item->description }}</td>
-                    <td class="text-right font-bold">{{ $item->trips_quantity }}</td><td class="text-right">{{ $used }}</td><td class="text-right font-bold">{{ $remaining }}</td>
-                    <td class="text-right">₹{{ number_format((float)$item->per_trip_cost,2) }}</td><td class="text-right">₹{{ number_format((float)$item->value,2) }}</td>
-                    <td><b>{{ strtoupper($item->tax_mode ?? 'rcm') }}</b><br>@if(($item->tax_mode ?? 'rcm') === 'na')<span>GST: NA</span>@elseif(($item->tax_mode ?? 'rcm') === 'rcm')<span>RCM @ 5% (Info) = ₹{{ number_format((float)$item->value * .05,2) }}</span>@else<span>GST @ {{ rtrim(rtrim(number_format((float)$item->gst_rate,2,'.',''),'0'),'.') }}% = ₹{{ number_format((float)$item->gst_amount,2) }}</span>@endif<br><span class="text-slate-500">Other: ₹{{ number_format((float)$item->other_charges,2) }}</span></td>
+                    <?php if ($isTon): ?>
+                        <td class="text-right font-bold">{{ number_format($orderedTon,3) }} MT</td>
+                        <td class="text-right">{{ number_format($dispatchedTon,3) }} MT</td>
+                        <td class="text-right font-bold {{ $remainingTon > 0 ? 'text-amber-700' : 'text-emerald-700' }}">{{ number_format($remainingTon,3) }} MT</td>
+                    <?php else: ?>
+                        <td class="text-right font-bold">{{ $item->trips_quantity }} Trips</td>
+                        <td class="text-right">{{ $used }} Trips</td>
+                        <td class="text-right font-bold">{{ $remaining }} Trips</td>
+                    <?php endif; ?>
+                    <td class="text-right"><?php if (($item->billing_type ?? 'trip') === 'ton'): ?><b>₹{{ number_format((float)$item->rate_per_ton,2) }}/MT</b><br><span class="text-[10px] text-slate-500">{{ number_format((float)$item->total_ton,3) }} MT ordered</span><?php else: ?> ₹{{ number_format((float)$item->per_trip_cost,2) }}/Trip <?php endif; ?></td><td class="text-right">₹{{ number_format((float)$item->value,2) }}</td>
+                    <td><b>{{ strtoupper($item->tax_mode ?? 'rcm') }}</b><br><?php if (($item->tax_mode ?? 'rcm') === 'na'): ?><span>GST: NA</span><?php elseif (($item->tax_mode ?? 'rcm') === 'rcm'): ?><span>RCM @ 5% (Info) = ₹{{ number_format((float)$item->value * .05,2) }}</span><?php else: ?><span>GST @ {{ rtrim(rtrim(number_format((float)$item->gst_rate,2,'.',''),'0'),'.') }}% = ₹{{ number_format((float)$item->gst_amount,2) }}</span><?php endif; ?><br><span class="text-slate-500">Other: ₹{{ number_format((float)$item->other_charges,2) }}</span></td>
                     <td class="text-right font-black">₹{{ number_format((float)$item->total_amount,2) }}</td>
-                    <td>@if(!$item->is_active)<span class="so-inactive">Inactive</span>@elseif($remaining<=0)<span class="so-complete">Completed</span>@else<span class="so-open">Open</span><div class="text-[11px] text-slate-500">{{ $used }}/{{ $item->trips_quantity }} trips</div>@endif</td>
+                    <td><?php if (!$item->is_active): ?><span class="so-inactive">Inactive</span><?php elseif ($complete): ?><span class="so-complete">Completed</span><?php else: ?><span class="so-open">Open</span><?php endif; ?><div class="text-[11px] text-slate-500"><?php if ($isTon): ?>{{ number_format($dispatchedTon,3) }}/{{ number_format($orderedTon,3) }} MT · {{ $used }} LR(s)<?php else: ?>{{ $used }}/{{ $item->trips_quantity }} trips<?php endif; ?></div></td>
                     <td class="whitespace-nowrap">
                         <button type="button" class="edit-so font-bold text-blue-700 hover:underline" data-id="{{ $item->id }}" data-record="{{ json_encode([
-                            'so_number'=>$item->so_number,'so_date'=>$item->so_date?->format('Y-m-d'),'customer_id'=>$item->customer_id,'customer_name'=>$item->customer?->name,'customer_gst_no'=>$item->customer?->gst_no,'customer_business_type'=>$item->customer?->business_type,'from_location'=>$item->from_location,'to_location'=>$item->to_location,'description'=>$item->description,'trips_quantity'=>(int)$item->trips_quantity,'per_trip_cost'=>(float)$item->per_trip_cost,'value'=>(float)$item->value,'tax_mode'=>$item->tax_mode ?? 'rcm','gst_rate'=>(float)$item->gst_rate,'gst_amount'=>(float)$item->gst_amount,'other_charges'=>(float)$item->other_charges,'total_amount'=>(float)$item->total_amount,'is_active'=>(bool)$item->is_active,'used_trips'=>$used
+                            'so_number'=>$item->so_number,'so_date'=>$item->so_date?->format('Y-m-d'),'customer_id'=>$item->customer_id,'customer_name'=>$item->customer?->name,'customer_gst_no'=>$item->customer?->gst_no,'customer_business_type'=>$item->customer?->business_type,'from_location'=>$item->from_location,'to_location'=>$item->to_location,'description'=>$item->description,'trips_quantity'=>(int)$item->trips_quantity,'per_trip_cost'=>(float)$item->per_trip_cost,'billing_type'=>$item->billing_type ?? 'trip','total_ton'=>(float)$item->total_ton,'rate_per_ton'=>(float)$item->rate_per_ton,'value'=>(float)$item->value,'tax_mode'=>$item->tax_mode ?? 'rcm','gst_rate'=>(float)$item->gst_rate,'gst_amount'=>(float)$item->gst_amount,'other_charges'=>(float)$item->other_charges,'total_amount'=>(float)$item->total_amount,'is_active'=>(bool)$item->is_active,'used_trips'=>$used
                         ]) }}">Edit</button>
                         <form method="POST" action="{{ route('sale.orders.destroy',$item) }}" class="ml-3 inline" onsubmit="return confirm('Delete this SO?')">@csrf @method('DELETE')<button class="font-bold text-red-700 hover:underline">Delete</button></form>
                     </td>
                 </tr>
-            @empty
+            <?php endforeach; else: ?>
                 <tr><td colspan="16" class="py-12 text-center text-slate-400">No Sales Orders found. Press Insert or click + Add SO.</td></tr>
-            @endforelse
+            <?php endif; ?>
             </tbody>
         </table>
     </div>
@@ -76,8 +91,11 @@
                 <label><span class="mb-1 block text-xs font-black uppercase text-slate-600">From <span class="text-red-600">*</span></span><input class="so-input" name="from_location" data-so-field="from_location" required></label>
                 <label><span class="mb-1 block text-xs font-black uppercase text-slate-600">To <span class="text-red-600">*</span></span><input class="so-input" name="to_location" data-so-field="to_location" required></label>
                 <label class="md:col-span-2"><span class="mb-1 block text-xs font-black uppercase text-slate-600">Description / Service <span class="text-red-600">*</span></span><textarea class="so-textarea" name="description" data-so-field="description" required></textarea></label>
-                <label><span class="mb-1 block text-xs font-black uppercase text-slate-600">Trips Quantity <span class="text-red-600">*</span></span><input type="number" min="1" step="1" class="so-input" name="trips_quantity" data-so-field="trips_quantity" required></label>
-                <label><span class="mb-1 block text-xs font-black uppercase text-slate-600">Per Trip Cost <span class="text-red-600">*</span></span><input type="number" min="0" step="0.01" class="so-input" name="per_trip_cost" data-so-field="per_trip_cost" required></label>
+                <label class="md:col-span-2"><span class="mb-1 block text-xs font-black uppercase text-slate-600">Ton-Based Billing chahiye?</span><select class="so-input" name="billing_type" data-so-field="billing_type" aria-label="Ton-Based Billing"><option value="trip">No — Existing Rate per Trip</option><option value="ton">Yes — Rate per Ton (MT)</option></select><small class="mt-1 block text-[11px] text-slate-500">Ton SO me trip count ki koi limit nahi hogi. Total MT complete hone tak har dispatch ka alag voucher bana sakte hain.</small></label>
+                <label id="soTripsQuantityWrap"><span class="mb-1 block text-xs font-black uppercase text-slate-600">Trips Quantity <span class="text-red-600">*</span></span><input type="number" min="1" step="1" class="so-input" name="trips_quantity" data-so-field="trips_quantity" required></label>
+                <label id="soPerTripWrap"><span class="mb-1 block text-xs font-black uppercase text-slate-600">Per Trip Cost <span class="text-red-600">*</span></span><input type="number" min="0" step="0.01" class="so-input" name="per_trip_cost" data-so-field="per_trip_cost" required></label>
+                <label id="soTotalTonWrap" class="hidden"><span class="mb-1 block text-xs font-black uppercase text-slate-600">Total Ton (MT) <span class="text-red-600">*</span></span><input type="number" min="0.001" step="0.001" class="so-input" name="total_ton" data-so-field="total_ton" disabled></label>
+                <label id="soRateTonWrap" class="hidden"><span class="mb-1 block text-xs font-black uppercase text-slate-600">Rate per Ton <span class="text-red-600">*</span></span><input type="number" min="0.01" step="0.01" class="so-input" name="rate_per_ton" data-so-field="rate_per_ton" disabled></label>
                 <label><span class="mb-1 block text-xs font-black uppercase text-slate-600">Value</span><input readonly class="so-input so-readonly" data-so-calc="value" value="0.00"></label>
                 <label><span class="mb-1 block text-xs font-black uppercase text-slate-600">Tax Mode <span class="text-red-600">*</span></span><select name="tax_mode" class="so-input" data-so-field="tax_mode" required><option value="rcm">RCM</option><option value="hiring">HIRING</option><option value="gst">GST</option><option value="na">NA</option></select></label>
                 <label><span class="mb-1 block text-xs font-black uppercase text-slate-600">GST Rate</span><select name="gst_rate" class="so-input" data-so-field="gst_rate"><option value="0">0%</option><option value="5">5%</option><option value="12">12%</option><option value="18">18%</option></select></label>
@@ -107,8 +125,24 @@ document.addEventListener('DOMContentLoaded',()=>{
     const localToday=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);};
     const fmt=v=>num(v).toFixed(2);
 
+    function tonEnabled(){return field('billing_type').value==='ton';}
+    function syncBillingType(){
+        const isTon=tonEnabled();
+        document.getElementById('soTripsQuantityWrap').classList.toggle('hidden',isTon);
+        field('trips_quantity').disabled=isTon;
+        field('trips_quantity').required=!isTon;
+        document.getElementById('soPerTripWrap').classList.toggle('hidden',isTon);
+        document.getElementById('soTotalTonWrap').classList.toggle('hidden',!isTon);
+        document.getElementById('soRateTonWrap').classList.toggle('hidden',!isTon);
+        field('per_trip_cost').disabled=isTon;
+        field('per_trip_cost').required=!isTon;
+        for(const name of ['total_ton','rate_per_ton']){field(name).disabled=!isTon;field(name).required=isTon;}
+        calc();
+    }
     function calc(){
-        const value=num(field('trips_quantity').value)*num(field('per_trip_cost').value);
+        const value=tonEnabled()
+            ? num(field('total_ton').value)*num(field('rate_per_ton').value)
+            : num(field('trips_quantity').value)*num(field('per_trip_cost').value);
         const rawMode=field('tax_mode').value;
         const mode=['rcm','hiring','gst','na'].includes(rawMode)?rawMode:'rcm';
         let gstRate=0;
@@ -128,8 +162,9 @@ document.addEventListener('DOMContentLoaded',()=>{
         form.querySelector('[data-so-calc=rcm_amount]').value=fmt(rcm);
         form.querySelector('[data-so-calc=total_amount]').value=fmt(total);
     }
-    ['trips_quantity','per_trip_cost','tax_mode','gst_rate','other_charges'].forEach(n=>{field(n).addEventListener('input',calc);field(n).addEventListener('change',calc);});
+    ['trips_quantity','per_trip_cost','total_ton','rate_per_ton','tax_mode','gst_rate','other_charges'].forEach(n=>{field(n).addEventListener('input',calc);field(n).addEventListener('change',calc);});
 
+    field('billing_type').addEventListener('change',syncBillingType);
     field('so_number').addEventListener('input',()=>{
         if(field('so_number').readOnly)return;
         const p=field('so_number').selectionStart;
@@ -233,13 +268,14 @@ document.addEventListener('DOMContentLoaded',()=>{
         methodSlot.innerHTML='';
         form.action=storeUrl;
         field('so_date').value=localToday();
+        field('billing_type').value='trip';
         field('tax_mode').value='hiring';
         field('gst_rate').value='18';
         field('is_active').checked=true;
         setSelector(customerBtn,field('customer_id'),null,'Select Customer');
         field('other_charges').value='';
         setSoNumberState('none');
-        calc();
+        syncBillingType();
     }
 
     function openCreate(origin=addBtn){
@@ -259,7 +295,9 @@ document.addEventListener('DOMContentLoaded',()=>{
         form.action=baseUrl+'/'+btn.dataset.id;
         methodSlot.innerHTML='<input type="hidden" name="_method" value="PUT">';
         title.textContent='Edit SO';
-        ['so_number','so_date','from_location','to_location','description','trips_quantity','per_trip_cost','other_charges'].forEach(n=>field(n).value=r[n]??'');
+        ['so_number','so_date','from_location','to_location','description','trips_quantity','per_trip_cost','total_ton','rate_per_ton','other_charges'].forEach(n=>field(n).value=r[n]??'');
+        field('billing_type').value=r.billing_type==='ton'?'ton':'trip';
+        syncBillingType();
         field('tax_mode').value=['rcm','hiring','gst','na'].includes(r.tax_mode)?r.tax_mode:'rcm';
         field('gst_rate').value=String(r.gst_rate??0);
         field('is_active').checked=!!r.is_active;

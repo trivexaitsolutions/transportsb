@@ -10,7 +10,7 @@ class SalesOrder extends Model
 {
     protected $fillable = [
         'so_number', 'so_date', 'customer_id', 'from_location', 'to_location', 'description',
-        'trips_quantity', 'per_trip_cost', 'value', 'gst_rate_id', 'tax_mode', 'gst_rate', 'gst_amount',
+        'trips_quantity', 'per_trip_cost', 'billing_type', 'total_ton', 'rate_per_ton', 'value', 'gst_rate_id', 'tax_mode', 'gst_rate', 'gst_amount',
         'other_charges', 'total_amount', 'is_active', 'created_by',
     ];
 
@@ -20,6 +20,9 @@ class SalesOrder extends Model
             'so_date' => 'date',
             'trips_quantity' => 'integer',
             'per_trip_cost' => 'decimal:2',
+            'billing_type' => 'string',
+            'total_ton' => 'decimal:3',
+            'rate_per_ton' => 'decimal:2',
             'value' => 'decimal:2',
             'tax_mode' => 'string',
             'gst_rate' => 'decimal:2',

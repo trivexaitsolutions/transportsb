@@ -28,13 +28,14 @@ class VoucherController extends Controller
         if ($initialOrderId) {
             $initialOrder = SalesOrder::query()
                 ->with('customer:id,name,code')
+                ->withSum('vouchers as dispatched_ton', 'actual_ton')
                 ->find($initialOrderId);
         }
 
         $entries = Voucher::query()
             ->whereBetween('lr_date', [$from, $to])
             ->with([
-                'salesOrder:id,so_number,customer_id,from_location,to_location,per_trip_cost,trips_quantity',
+                'salesOrder:id,so_number,customer_id,from_location,to_location,per_trip_cost,trips_quantity,billing_type,total_ton,rate_per_ton',
                 'salesOrder.customer:id,name,code',
                 'company:id,name,gst_no,address',
                 'vehicleType:id,name',
@@ -44,7 +45,16 @@ class VoucherController extends Controller
             ->withSum('supplierPartyPayments as supplier_party_payments_total', 'amount')
             ->orderBy('lr_date')->orderBy('id')->get();
 
-        $rows = $entries->map(fn (Voucher $voucher) => $this->rowPayload($voucher))->values();
+        $tonSums = Voucher::query()
+            ->whereIn('sales_order_id', $entries->pluck('sales_order_id')->filter()->unique())
+            ->selectRaw('sales_order_id, SUM(COALESCE(actual_ton, 0)) as dispatched_ton')
+            ->groupBy('sales_order_id')
+            ->pluck('dispatched_ton', 'sales_order_id');
+        $rows = $entries->map(function (Voucher $voucher) use ($tonSums) {
+            return $this->rowPayload($voucher) + [
+                'dispatched_ton' => (float) ($tonSums[$voucher->sales_order_id] ?? 0),
+            ];
+        })->values();
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -66,6 +76,11 @@ class VoucherController extends Controller
                 'from_location' => $initialOrder->from_location,
                 'to_location' => $initialOrder->to_location,
                 'per_trip_cost' => (float) $initialOrder->per_trip_cost,
+                'billing_type' => $initialOrder->billing_type ?: 'trip',
+                'total_ton' => (float) ($initialOrder->total_ton ?? 0),
+                'rate_per_ton' => (float) ($initialOrder->rate_per_ton ?? 0),
+                'dispatched_ton' => (float) ($initialOrder->dispatched_ton ?? 0),
+                'remaining_ton' => max(0, round((float) ($initialOrder->total_ton ?? 0) - (float) ($initialOrder->dispatched_ton ?? 0), 3)),
             ] : null,
         ]);
     }
@@ -86,6 +101,7 @@ class VoucherController extends Controller
             'rows.*.vehicle_type_id' => ['nullable', 'integer', 'exists:vehicle_types,id'],
             'rows.*.lorry_number' => ['nullable', 'string', 'max:100'],
             'rows.*.supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
+            'rows.*.actual_ton' => ['nullable', 'numeric', 'gt:0', 'decimal:0,3', 'max:999999999.999'],
             'rows.*.supplier_freight' => ['nullable', 'numeric', 'min:0'],
             'rows.*.advance_paid' => ['nullable', 'numeric', 'min:0'],
             'rows.*.advance_mode' => ['nullable', 'string', 'max:50', 'in:Cash,NEFT,RTGS,UPI,Cheque,Bank Transfer,Other'],
@@ -117,19 +133,49 @@ class VoucherController extends Controller
                 $voucher = !empty($row['id']) ? Voucher::query()->lockForUpdate()->findOrFail((int) $row['id']) : null;
                 $order = SalesOrder::query()->lockForUpdate()->findOrFail((int) $row['sales_order_id']);
 
-                $usedOtherTrips = Voucher::query()
-                    ->where('sales_order_id', $order->id)
-                    ->when($voucher, fn ($q) => $q->where('id', '!=', $voucher->id))
-                    ->count();
-
+                $isTon = ($order->billing_type ?? 'trip') === 'ton';
                 if (!$order->is_active && (!$voucher || $voucher->sales_order_id !== $order->id)) {
                     throw ValidationException::withMessages(['rows.'.$index.'.sales_order_id' => 'Selected SO is inactive.']);
                 }
 
-                if ($usedOtherTrips >= (int) $order->trips_quantity) {
-                    throw ValidationException::withMessages([
-                        'rows.'.$index.'.sales_order_id' => 'Selected SO has already used all '.$order->trips_quantity.' truck/trip slots.',
-                    ]);
+                if ($isTon) {
+                    if (! isset($row['actual_ton']) || (float) $row['actual_ton'] <= 0) {
+                        throw ValidationException::withMessages([
+                            'rows.'.$index.'.actual_ton' => 'Enter the actual Ton (MT) for this Ton-Based SO voucher.',
+                        ]);
+                    }
+
+                    // The Sales Order row is locked above; sum reflects earlier
+                    // voucher inserts/edits in this same Save All transaction.
+                    // Exclude this voucher when editing so its previous MT is
+                    // replaced (not counted twice). Trips are unlimited for MT.
+                    $otherDispatched = (int) round((float) Voucher::query()
+                        ->where('sales_order_id', $order->id)
+                        ->when($voucher, fn ($q) => $q->where('id', '!=', $voucher->id))
+                        ->sum('actual_ton') * 1000);
+                    $orderedMt = (int) round((float) $order->total_ton * 1000);
+                    $actualMt = (int) round((float) $row['actual_ton'] * 1000);
+                    $remainingMt = max(0, $orderedMt - $otherDispatched);
+
+                    if ($orderedMt <= 0 || $actualMt > $remainingMt) {
+                        throw ValidationException::withMessages([
+                            'rows.'.$index.'.actual_ton' => 'This SO has only '.number_format($remainingMt / 1000, 3)
+                                .' MT remaining out of '.number_format($orderedMt / 1000, 3)
+                                .' MT. Reduce this voucher tonnage before saving.',
+                        ]);
+                    }
+                    $actualTon = $actualMt / 1000;
+                } else {
+                    $usedOtherTrips = Voucher::query()
+                        ->where('sales_order_id', $order->id)
+                        ->when($voucher, fn ($q) => $q->where('id', '!=', $voucher->id))
+                        ->count();
+                    if ($usedOtherTrips >= (int) $order->trips_quantity) {
+                        throw ValidationException::withMessages([
+                            'rows.'.$index.'.sales_order_id' => 'Selected SO has already used all '.$order->trips_quantity.' truck/trip slots.',
+                        ]);
+                    }
+                    $actualTon = null;
                 }
 
                 $supplierFreight = $this->num($row['supplier_freight'] ?? null);
@@ -157,6 +203,7 @@ class VoucherController extends Controller
                     'vehicle_type_id' => $row['vehicle_type_id'] ?? null,
                     'lorry_number' => (($lorry = $this->text($row['lorry_number'] ?? null)) !== null ? strtoupper($lorry) : null),
                     'supplier_id' => $row['supplier_id'] ?? null,
+                    'actual_ton' => $actualTon,
                     'supplier_freight' => $supplierFreight,
                     'advance_paid' => $advance,
                     'advance_mode' => $advance > 0 ? $this->text($row['advance_mode'] ?? null) : null,
@@ -171,7 +218,7 @@ class VoucherController extends Controller
                     $voucher->fill($payload);
                     if ($voucher->invoiceItem()->exists() && $voucher->isDirty([
                         'lr_date', 'sales_order_id', 'company_id', 'lr_no', 'vehicle_type_id',
-                        'lorry_number', 'supplier_id', 'other_charges', 'remarks', 'description',
+                        'lorry_number', 'actual_ton', 'supplier_id', 'other_charges', 'remarks', 'description',
                     ])) {
                         throw ValidationException::withMessages([
                             'rows.'.$index => 'This trip is already included in a customer bill. Edit the bill acknowledgement instead of changing its LR details.',
@@ -297,6 +344,10 @@ class VoucherController extends Controller
             'from_location' => $voucher->salesOrder?->from_location,
             'to_location' => $voucher->salesOrder?->to_location,
             'per_trip_cost' => (float) ($voucher->salesOrder?->per_trip_cost ?? 0),
+            'billing_type' => $voucher->salesOrder?->billing_type ?: 'trip',
+            'total_ton' => (float) ($voucher->salesOrder?->total_ton ?? 0),
+            'rate_per_ton' => (float) ($voucher->salesOrder?->rate_per_ton ?? 0),
+            'actual_ton' => $voucher->actual_ton !== null ? (float) $voucher->actual_ton : null,
             'company_id' => $voucher->company_id,
             'company_name' => $voucher->company?->name,
             // Response aliases keep an old compiled view functional until its cache is cleared.

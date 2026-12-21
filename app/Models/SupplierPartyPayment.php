@@ -9,6 +9,7 @@ class SupplierPartyPayment extends Model
 {
     protected $fillable = [
         'supplier_id',
+        'company_id',
         'payment_type',
         'voucher_id',
         'payment_date',
@@ -44,6 +45,11 @@ class SupplierPartyPayment extends Model
     public function voucher(): BelongsTo
     {
         return $this->belongsTo(Voucher::class);
+    }
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
     }
 
     public function bank(): BelongsTo

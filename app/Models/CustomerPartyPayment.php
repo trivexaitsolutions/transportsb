@@ -9,6 +9,7 @@ class CustomerPartyPayment extends Model
 {
     protected $fillable = [
         'customer_id',
+        'company_id',
         'payment_type',
         'invoice_batch_id',
         'payment_date',
@@ -51,6 +52,11 @@ class CustomerPartyPayment extends Model
     public function invoiceBatch(): BelongsTo
     {
         return $this->belongsTo(InvoiceBatch::class);
+    }
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
     }
 
     public function bank(): BelongsTo

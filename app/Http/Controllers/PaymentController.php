@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Bank;
 use App\Models\BankTransaction;
 use App\Models\CashTransaction;
+use App\Models\Company;
 use App\Models\Customer;
 use App\Models\CustomerPartyPayment;
 use App\Models\CustomerPayment;
 use App\Models\InvoiceBatch;
+use App\Models\PrintSetting;
 use App\Models\Supplier;
 use App\Models\SupplierPartyPayment;
 use App\Models\SupplierPayment;
@@ -35,7 +37,14 @@ class PaymentController extends Controller
         $chequeStatusFilter = $this->filterChequeStatus($request->string('cheque_status')->toString());
 
         $query = SupplierPartyPayment::query()
-            ->with(['supplier:id,code,name', 'voucher:id,lr_no,sr_no', 'bank:id,name,company_id', 'bank.company:id,name'])
+            ->with([
+                'supplier:id,code,name',
+                'company:id,name',
+                'voucher:id,company_id,lr_no,sr_no',
+                'voucher.company:id,name',
+                'bank:id,name,company_id',
+                'bank.company:id,name',
+            ])
             ->whereBetween('payment_date', [$fromDate, $toDate])
             ->when($supplierId, fn ($q) => $q->where('supplier_id', $supplierId))
             ->when($modeFilter, fn ($q) => $q->whereRaw('LOWER(COALESCE(payment_mode, "")) = ?', [strtolower($modeFilter)]))
@@ -71,7 +80,7 @@ class PaymentController extends Controller
         });
 
         $pendingSupplierBills = Voucher::query()
-            ->select(['vouchers.id', 'vouchers.sr_no', 'vouchers.lr_date', 'vouchers.lr_no', 'vouchers.supplier_id', 'vouchers.supplier_freight', 'vouchers.advance_paid'])
+            ->select(['vouchers.id', 'vouchers.company_id', 'vouchers.sr_no', 'vouchers.lr_date', 'vouchers.lr_no', 'vouchers.supplier_id', 'vouchers.supplier_freight', 'vouchers.advance_paid'])
             ->selectSub(SupplierPayment::query()->selectRaw('COALESCE(SUM(amount), 0)')->whereColumn('voucher_id', 'vouchers.id'), 'legacy_paid_amount')
             ->selectSub(
                 SupplierPartyPayment::query()->posted()->selectRaw('COALESCE(SUM(amount), 0)')
@@ -86,6 +95,7 @@ class PaymentController extends Controller
                 return [
                     'id' => $voucher->id,
                     'supplier_id' => $voucher->supplier_id,
+                    'company_id' => $voucher->company_id,
                     'bill_no' => $voucher->lr_no ?: ($voucher->sr_no ? 'SR-'.$voucher->sr_no : 'Voucher #'.$voucher->id),
                     'invoice_date' => $voucher->lr_date?->format('d-m-Y'),
                     'total_amount' => round((float) $voucher->supplier_freight, 2),
@@ -107,39 +117,86 @@ class PaymentController extends Controller
     {
         $validated = $this->validatePayment($request, 'supplier');
         $paymentType = $validated['payment_type'];
+
         if ($paymentType === 'against_bill' && empty($validated['voucher_id'])) {
-            throw ValidationException::withMessages(['voucher_id' => 'Please select a pending supplier bill / LR for Against Bill payment.']);
+            throw ValidationException::withMessages([
+                'voucher_id' => 'Please select a pending supplier bill / LR for Against Bill payment.',
+            ]);
         }
+
         $this->validateModePosting($validated);
         $attachment = $this->storeAttachment($request, 'supplier-payment-receipts');
 
         try {
             DB::transaction(function () use ($request, $validated, $paymentType, $attachment) {
                 $voucherId = null;
+                $companyId = null;
                 $amount = round((float) $validated['amount'], 2);
+
                 if ($paymentType === 'against_bill') {
-                    $voucher = Voucher::query()->whereKey((int) $validated['voucher_id'])
-                        ->where('supplier_id', (int) $validated['supplier_id'])->lockForUpdate()->first();
-                    if (! $voucher) throw ValidationException::withMessages(['voucher_id' => 'Selected bill / LR does not belong to the selected supplier.']);
+                    $voucher = Voucher::query()
+                        ->whereKey((int) $validated['voucher_id'])
+                        ->where('supplier_id', (int) $validated['supplier_id'])
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $voucher) {
+                        throw ValidationException::withMessages([
+                            'voucher_id' => 'Selected bill / LR does not belong to the selected supplier.',
+                        ]);
+                    }
+
+                    if (! $voucher->company_id) {
+                        throw ValidationException::withMessages([
+                            'voucher_id' => 'Selected bill / LR does not have a Company. Please correct the Voucher first.',
+                        ]);
+                    }
+
                     $outstanding = $this->supplierBillOutstanding($voucher);
-                    if ($outstanding <= 0.004) throw ValidationException::withMessages(['voucher_id' => 'Selected supplier bill / LR is already fully paid.']);
-                    if ($amount > $outstanding + 0.004) throw ValidationException::withMessages(['amount' => 'Payment cannot exceed bill outstanding amount ₹'.number_format($outstanding, 2).'.']);
+                    if ($outstanding <= 0.004) {
+                        throw ValidationException::withMessages([
+                            'voucher_id' => 'Selected supplier bill / LR is already fully paid.',
+                        ]);
+                    }
+
+                    if ($amount > $outstanding + 0.004) {
+                        throw ValidationException::withMessages([
+                            'amount' => 'Payment cannot exceed bill outstanding amount ₹'.number_format($outstanding, 2).'.',
+                        ]);
+                    }
+
                     $voucherId = $voucher->id;
+                    $companyId = (int) $voucher->company_id;
                 }
 
+                $companyId = $this->resolvePaymentCompany($validated, $paymentType, $companyId);
+
                 $payment = SupplierPartyPayment::query()->create([
-                    'supplier_id' => $validated['supplier_id'], 'payment_type' => $paymentType, 'voucher_id' => $voucherId,
-                    'payment_date' => $validated['payment_date'], 'amount' => $amount,
-                    'payment_mode' => $validated['payment_mode'], 'bank_id' => $validated['bank_id'] ?? null,
+                    'supplier_id' => $validated['supplier_id'],
+                    'company_id' => $companyId,
+                    'payment_type' => $paymentType,
+                    'voucher_id' => $voucherId,
+                    'payment_date' => $validated['payment_date'],
+                    'amount' => $amount,
+                    'payment_mode' => $validated['payment_mode'],
+                    'bank_id' => $validated['bank_id'] ?? null,
                     'cheque_status' => $this->isCheque($validated['payment_mode']) ? $validated['cheque_status'] : null,
-                    'cheque_cleared_date' => $this->isCheque($validated['payment_mode']) && ($validated['cheque_status'] ?? null) === 'cleared' ? $validated['payment_date'] : null,
-                    'reference' => $this->nullableText($validated['reference'] ?? null), 'remarks' => $this->nullableText($validated['remarks'] ?? null),
-                    ...$attachment, 'created_by' => $request->user()?->id,
+                    'cheque_cleared_date' => $this->isCheque($validated['payment_mode']) && ($validated['cheque_status'] ?? null) === 'cleared'
+                        ? $validated['payment_date']
+                        : null,
+                    'reference' => $this->nullableText($validated['reference'] ?? null),
+                    'remarks' => $this->nullableText($validated['remarks'] ?? null),
+                    ...$attachment,
+                    'created_by' => $request->user()?->id,
                 ]);
+
                 $this->syncPosting($payment, 'supplier', $request->user()?->id);
             });
         } catch (\Throwable $exception) {
-            if ($attachment['attachment_path']) Storage::disk('local')->delete($attachment['attachment_path']);
+            if ($attachment['attachment_path']) {
+                Storage::disk('local')->delete($attachment['attachment_path']);
+            }
+
             throw $exception;
         }
 
@@ -184,7 +241,14 @@ class PaymentController extends Controller
         $chequeStatusFilter = $this->filterChequeStatus($request->string('cheque_status')->toString());
 
         $query = CustomerPartyPayment::query()
-            ->with(['customer:id,code,name', 'invoiceBatch:id,bill_no', 'bank:id,name,company_id', 'bank.company:id,name'])
+            ->with([
+                'customer:id,code,name',
+                'company:id,name',
+                'invoiceBatch:id,company_id,bill_no',
+                'invoiceBatch.company:id,name',
+                'bank:id,name,company_id',
+                'bank.company:id,name',
+            ])
             ->whereBetween('payment_date', [$fromDate, $toDate])
             ->when($customerId, fn ($q) => $q->where('customer_id', $customerId))
             ->when($modeFilter, fn ($q) => $q->whereRaw('LOWER(COALESCE(payment_mode, "")) = ?', [strtolower($modeFilter)]))
@@ -215,7 +279,7 @@ class PaymentController extends Controller
         });
 
         $pendingBills = InvoiceBatch::query()
-            ->select(['invoice_batches.id', 'invoice_batches.bill_no', 'invoice_batches.invoice_date', 'invoice_batches.customer_id', 'invoice_batches.total_amount'])
+            ->select(['invoice_batches.id', 'invoice_batches.company_id', 'invoice_batches.bill_no', 'invoice_batches.invoice_date', 'invoice_batches.customer_id', 'invoice_batches.total_amount'])
             ->selectSub(CustomerPayment::query()->selectRaw('COALESCE(SUM(amount), 0)')->whereColumn('invoice_batch_id', 'invoice_batches.id'), 'legacy_paid_amount')
             ->selectSub(
                 CustomerPartyPayment::query()->posted()->selectRaw('COALESCE(SUM(amount), 0)')
@@ -226,7 +290,7 @@ class PaymentController extends Controller
             ->map(function (InvoiceBatch $bill) {
                 $paid = round((float) $bill->legacy_paid_amount + (float) $bill->allocated_paid_amount, 2);
                 return [
-                    'id' => $bill->id, 'customer_id' => $bill->customer_id, 'bill_no' => $bill->bill_no,
+                    'id' => $bill->id, 'customer_id' => $bill->customer_id, 'company_id' => $bill->company_id, 'bill_no' => $bill->bill_no,
                     'invoice_date' => $bill->invoice_date?->format('d-m-Y'), 'total_amount' => round((float) $bill->total_amount, 2),
                     'paid_amount' => $paid, 'pending_amount' => max(0, round((float) $bill->total_amount - $paid, 2)),
                 ];
@@ -245,46 +309,96 @@ class PaymentController extends Controller
     {
         $validated = $this->validatePayment($request, 'customer');
         $paymentType = $validated['payment_type'];
+
         if ($paymentType === 'against_bill' && empty($validated['invoice_batch_id'])) {
-            throw ValidationException::withMessages(['invoice_batch_id' => 'Please select a pending bill for Against Bill payment.']);
+            throw ValidationException::withMessages([
+                'invoice_batch_id' => 'Please select a pending bill for Against Bill payment.',
+            ]);
         }
+
         $this->validateModePosting($validated);
         $attachment = $this->storeAttachment($request, 'customer-payment-receipts');
 
         try {
             DB::transaction(function () use ($request, $validated, $paymentType, $attachment) {
                 $invoiceId = null;
+                $companyId = null;
                 $amount = round((float) $validated['amount'], 2);
-                // TDS is applicable for both On Account and Against Bill customer receipts.
-                // `amount` remains the gross settlement amount used in customer ledger / bill allocation.
-                // Only the actual Cash/Bank posting uses `net_amount`.
+
+                // TDS applies to On Account and Against Bill.
+                // amount = gross settlement value used in ledger / bill allocation.
+                // net_amount = actual cash/bank amount received after TDS.
                 $tdsPercent = round((float) ($validated['tds_percent'] ?? 0), 2);
                 $tdsAmount = round($amount * $tdsPercent / 100, 2);
                 $netAmount = max(0, round($amount - $tdsAmount, 2));
+
                 if ($paymentType === 'against_bill') {
-                    $invoice = InvoiceBatch::query()->whereKey((int) $validated['invoice_batch_id'])
-                        ->where('customer_id', (int) $validated['customer_id'])->lockForUpdate()->first();
-                    if (! $invoice) throw ValidationException::withMessages(['invoice_batch_id' => 'Selected bill does not belong to the selected customer.']);
+                    $invoice = InvoiceBatch::query()
+                        ->whereKey((int) $validated['invoice_batch_id'])
+                        ->where('customer_id', (int) $validated['customer_id'])
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $invoice) {
+                        throw ValidationException::withMessages([
+                            'invoice_batch_id' => 'Selected bill does not belong to the selected customer.',
+                        ]);
+                    }
+
+                    if (! $invoice->company_id) {
+                        throw ValidationException::withMessages([
+                            'invoice_batch_id' => 'Selected bill does not have a Company. Please correct the Bill first.',
+                        ]);
+                    }
+
                     $outstanding = $this->customerBillOutstanding($invoice);
-                    if ($outstanding <= 0.004) throw ValidationException::withMessages(['invoice_batch_id' => 'Selected bill is already fully paid.']);
-                    if ($amount > $outstanding + 0.004) throw ValidationException::withMessages(['amount' => 'Payment cannot exceed bill outstanding amount ₹'.number_format($outstanding, 2).'.']);
+                    if ($outstanding <= 0.004) {
+                        throw ValidationException::withMessages([
+                            'invoice_batch_id' => 'Selected bill is already fully paid.',
+                        ]);
+                    }
+
+                    if ($amount > $outstanding + 0.004) {
+                        throw ValidationException::withMessages([
+                            'amount' => 'Payment cannot exceed bill outstanding amount ₹'.number_format($outstanding, 2).'.',
+                        ]);
+                    }
+
                     $invoiceId = $invoice->id;
+                    $companyId = (int) $invoice->company_id;
                 }
 
+                $companyId = $this->resolvePaymentCompany($validated, $paymentType, $companyId);
+
                 $payment = CustomerPartyPayment::query()->create([
-                    'customer_id' => $validated['customer_id'], 'payment_type' => $paymentType, 'invoice_batch_id' => $invoiceId,
-                    'payment_date' => $validated['payment_date'], 'amount' => $amount,
-                    'tds_percent' => $tdsPercent, 'tds_amount' => $tdsAmount, 'net_amount' => $netAmount,
-                    'payment_mode' => $validated['payment_mode'], 'bank_id' => $validated['bank_id'] ?? null,
+                    'customer_id' => $validated['customer_id'],
+                    'company_id' => $companyId,
+                    'payment_type' => $paymentType,
+                    'invoice_batch_id' => $invoiceId,
+                    'payment_date' => $validated['payment_date'],
+                    'amount' => $amount,
+                    'tds_percent' => $tdsPercent,
+                    'tds_amount' => $tdsAmount,
+                    'net_amount' => $netAmount,
+                    'payment_mode' => $validated['payment_mode'],
+                    'bank_id' => $validated['bank_id'] ?? null,
                     'cheque_status' => $this->isCheque($validated['payment_mode']) ? $validated['cheque_status'] : null,
-                    'cheque_cleared_date' => $this->isCheque($validated['payment_mode']) && ($validated['cheque_status'] ?? null) === 'cleared' ? $validated['payment_date'] : null,
-                    'reference' => $this->nullableText($validated['reference'] ?? null), 'remarks' => $this->nullableText($validated['remarks'] ?? null),
-                    ...$attachment, 'created_by' => $request->user()?->id,
+                    'cheque_cleared_date' => $this->isCheque($validated['payment_mode']) && ($validated['cheque_status'] ?? null) === 'cleared'
+                        ? $validated['payment_date']
+                        : null,
+                    'reference' => $this->nullableText($validated['reference'] ?? null),
+                    'remarks' => $this->nullableText($validated['remarks'] ?? null),
+                    ...$attachment,
+                    'created_by' => $request->user()?->id,
                 ]);
+
                 $this->syncPosting($payment, 'customer', $request->user()?->id);
             });
         } catch (\Throwable $exception) {
-            if ($attachment['attachment_path']) Storage::disk('local')->delete($attachment['attachment_path']);
+            if ($attachment['attachment_path']) {
+                Storage::disk('local')->delete($attachment['attachment_path']);
+            }
+
             throw $exception;
         }
 
@@ -306,6 +420,29 @@ class PaymentController extends Controller
             $this->syncPosting($locked, 'customer', $request->user()?->id);
         });
         return back()->with('success', 'Customer receipt cheque status updated.');
+    }
+
+    public function customerPrint(CustomerPartyPayment $payment): View
+    {
+        $payment->load([
+            'customer:id,code,name,contact_person,phone,email,gst_no,address',
+            'company:id,name,gst_no,address',
+            'invoiceBatch:id,company_id,bill_no,invoice_date,total_amount',
+            'invoiceBatch.company:id,name,gst_no,address',
+            'bank:id,company_id,name,account_holder_name,account_number,ifsc_code',
+            'bank.company:id,name,gst_no,address',
+        ]);
+
+        // New payments store company_id directly. The invoice/bank fallbacks keep
+        // older historical receipts printable after this upgrade.
+        $company = $payment->company ?? $payment->invoiceBatch?->company ?? $payment->bank?->company;
+
+        return view('payments.customer-receipt-print', [
+            'payment' => $payment,
+            'customer' => $payment->customer,
+            'company' => $company,
+            'printSettings' => PrintSetting::current(),
+        ]);
     }
 
     public function customerAttachment(CustomerPartyPayment $payment): BinaryFileResponse
@@ -330,6 +467,7 @@ class PaymentController extends Controller
         $rules = [
             $partyField => ['required', 'integer', 'exists:'.$partyTable.',id'],
             'payment_type' => ['required', 'in:on_account,against_bill'],
+            'company_id' => ['nullable', 'integer', 'exists:companies,id'],
             $allocationField => ['nullable', 'integer', 'exists:'.$allocationTable.',id'],
             'payment_date' => ['required', 'date_format:Y-m-d'],
             'amount' => ['required', 'numeric', 'gt:0'],
@@ -355,6 +493,59 @@ class PaymentController extends Controller
         if ($this->isCheque($mode) && empty($validated['cheque_status'])) {
             throw ValidationException::withMessages(['cheque_status' => 'Please select Cheque Status: Deposited or Cleared.']);
         }
+    }
+
+    private function resolvePaymentCompany(array $validated, string $paymentType, ?int $derivedCompanyId): int
+    {
+        $mode = (string) ($validated['payment_mode'] ?? '');
+        $needsBank = $this->isBankMode($mode) || $this->isCheque($mode);
+        $companyId = $derivedCompanyId;
+
+        if ($needsBank) {
+            $bank = Bank::query()
+                ->whereKey((int) ($validated['bank_id'] ?? 0))
+                ->where('is_active', true)
+                ->first();
+
+            if (! $bank) {
+                throw ValidationException::withMessages([
+                    'bank_id' => 'Please select a valid active bank.',
+                ]);
+            }
+
+            if (! $bank->company_id) {
+                throw ValidationException::withMessages([
+                    'bank_id' => 'Selected bank is not linked to a Company.',
+                ]);
+            }
+
+            $bankCompanyId = (int) $bank->company_id;
+
+            if ($companyId && $companyId !== $bankCompanyId) {
+                throw ValidationException::withMessages([
+                    'bank_id' => 'Selected bank belongs to a different Company than the selected Bill / LR.',
+                ]);
+            }
+
+            $companyId = $bankCompanyId;
+        }
+
+        // Against Bill/LR already supplied company from the document.
+        // On Account + bank mode supplied company from the bank.
+        // The remaining case (Cash/Other On Account) must be selected manually.
+        if (! $companyId) {
+            $companyId = (int) ($validated['company_id'] ?? 0);
+        }
+
+        if (! $companyId || ! Company::query()->whereKey($companyId)->exists()) {
+            throw ValidationException::withMessages([
+                'company_id' => $paymentType === 'on_account'
+                    ? 'Please select Company for this On Account payment.'
+                    : 'Company could not be identified for this payment.',
+            ]);
+        }
+
+        return $companyId;
     }
 
     private function validatedChequeStatus(Request $request, ?string $mode): string
@@ -443,15 +634,21 @@ class PaymentController extends Controller
         ?string $modeFilter, ?string $chequeStatusFilter, string $storeRoute, string $indexRoute,
         string $attachmentRouteName, string $destroyRouteName, string $chequeStatusRouteName, array $extra): array
     {
+        $companies = Company::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
         $banks = Bank::query()
             ->with('company:id,name')
             ->where('is_active', true)
             ->orderBy('company_id')
             ->orderBy('name')
             ->get(['id', 'company_id', 'name']);
+
         return array_merge([
             'paymentType' => $paymentType, 'title' => $title, 'partyLabel' => $partyLabel, 'partyField' => $partyField,
-            'partyRelation' => $partyRelation, 'parties' => $parties, 'payments' => $payments, 'banks' => $banks,
+            'partyRelation' => $partyRelation, 'parties' => $parties, 'payments' => $payments,
+            'companies' => $companies, 'banks' => $banks,
             'defaultBankId' => $banks->count() === 1 ? (int) $banks->first()->id : null,
             'paymentModes' => self::PAYMENT_MODES, 'modeFilter' => $modeFilter, 'chequeStatusFilter' => $chequeStatusFilter,
             'totalAmount' => $totalAmount, 'fromDate' => $fromDate, 'toDate' => $toDate, 'selectedPartyId' => $selectedPartyId,

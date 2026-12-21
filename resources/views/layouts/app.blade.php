@@ -70,6 +70,9 @@
                 </div>
             </div>
 
+            <a id="nav-reports" data-nav-item href="{{ route('reports.bill-register.index') }}" aria-label="Reports"
+               class="flex h-full items-center px-4 text-sm font-semibold text-white outline-none {{ request()->routeIs('reports.*') ? 'bg-white/15' : '' }} hover:bg-white/10 focus:bg-white/20 focus:ring-2 focus:ring-inset focus:ring-amber-300">Reports</a>
+
             <div class="relative" data-nav-dropdown>
                 <button type="button" id="nav-masters" data-nav-item data-nav-toggle aria-label="Masters"
                     class="flex h-full items-center gap-2 {{ request()->routeIs('masters.*') ? 'bg-white/15' : '' }} px-4 text-sm font-semibold text-white outline-none focus:bg-white/20 focus:ring-2 focus:ring-inset focus:ring-amber-300">
@@ -83,6 +86,7 @@
                     <a href="{{ route('masters.companies.index') }}" data-nav-subitem class="block px-4 py-2.5 text-sm font-medium outline-none hover:bg-emerald-50 hover:text-emerald-800 focus:bg-amber-100">Company Master</a>
                     <a href="{{ route('masters.index', ['type' => 'gst-rates']) }}" data-nav-subitem class="block px-4 py-2.5 text-sm font-medium outline-none hover:bg-emerald-50 hover:text-emerald-800 focus:bg-amber-100">GST Master</a>
                     <a href="{{ route('masters.so-series.index') }}" data-nav-subitem class="block px-4 py-2.5 text-sm font-medium outline-none hover:bg-emerald-50 hover:text-emerald-800 focus:bg-amber-100">SO Number Series</a>
+                    <a href="{{ route('masters.bill-series.index') }}" data-nav-subitem class="block px-4 py-2.5 text-sm font-medium outline-none hover:bg-emerald-50 hover:text-emerald-800 focus:bg-amber-100">Bill Number Series</a>
                     <a href="{{ route('masters.settings') }}" data-nav-subitem class="block px-4 py-2.5 text-sm font-medium outline-none hover:bg-emerald-50 hover:text-emerald-800 focus:bg-amber-100">Settings</a>
                 </div>
             </div>

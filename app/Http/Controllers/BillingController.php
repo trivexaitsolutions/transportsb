@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Bank;
+use App\Models\BillNumberSeries;
 use App\Models\Customer;
 use App\Models\CustomerPayment;
+use App\Models\CustomerPartyPayment;
 use App\Models\InvoiceAttachment;
 use App\Models\InvoiceBatch;
 use App\Models\InvoiceItem;
@@ -77,6 +79,35 @@ class BillingController extends Controller
         return response()->json(['items' => $items]);
     }
 
+    public function numberPreview(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'company_id' => ['required', 'integer', 'exists:companies,id'],
+        ]);
+
+        $series = BillNumberSeries::query()
+            ->with('company:id,name')
+            ->where('company_id', (int) $validated['company_id'])
+            ->where('is_active', true)
+            ->first();
+
+        if (! $series) {
+            return response()->json([
+                'number' => null,
+                'message' => 'Bill Number Series is not configured or is inactive for this company.',
+            ], 422);
+        }
+
+        [$candidate] = $this->nextAvailableBillNumber($series);
+
+        return response()->json([
+            'number' => $candidate,
+            'company_id' => $series->company_id,
+            'company_name' => $series->company?->name,
+            'message' => 'Preview only. The final Bill Number is reserved only after a successful save.',
+        ]);
+    }
+
     public function data(Request $request): JsonResponse
     {
         $editInvoice = null;
@@ -92,6 +123,26 @@ class BillingController extends Controller
         $order = $orderId ? SalesOrder::with('customer')->find($orderId) : null;
         if ($order && $customer && $order->customer_id !== $customer->id) {
             abort(422, 'Selected SO does not belong to selected customer.');
+        }
+
+        // Bill history is deliberately hidden until the user explicitly chooses
+        // either a Customer or the new All option. All mode is view-only for
+        // bill history; creating/acknowledging a bill still requires Customer + SO.
+        $allBills = ! $editInvoice && ! $customer && ! $order && $request->boolean('all');
+
+        // Bill History date filter. By default show the complete current month:
+        // first day -> last day. This filter affects only the Bill History list.
+        $validatedDates = $request->validate([
+            'bill_from' => ['nullable', 'date'],
+            'bill_to' => ['nullable', 'date'],
+        ]);
+        $billFrom = $validatedDates['bill_from'] ?? now()->startOfMonth()->toDateString();
+        $billTo = $validatedDates['bill_to'] ?? now()->endOfMonth()->toDateString();
+
+        if ($billFrom > $billTo) {
+            throw ValidationException::withMessages([
+                'bill_from' => ['From Date cannot be after To Date.'],
+            ]);
         }
 
         $trips = collect();
@@ -130,6 +181,10 @@ class BillingController extends Controller
                 'billed_count' => $billedCount,
                 'pending_count' => $pendingCount,
                 'per_trip_cost' => (float) $order->per_trip_cost,
+                'billing_type' => $order->billing_type ?: 'trip',
+                'total_ton' => (float) ($order->total_ton ?? 0),
+                'rate_per_ton' => (float) ($order->rate_per_ton ?? 0),
+                'dispatched_ton' => (float) $order->vouchers()->sum('actual_ton'),
                 'tax_mode' => $order->tax_mode ?: 'rcm',
                 'gst_rate' => (float) $order->gst_rate,
             ];
@@ -146,9 +201,18 @@ class BillingController extends Controller
                 'items.voucher.attachments:id,voucher_id,original_name,mime_type,file_size',
             ])
             ->orderByDesc('invoice_date')->orderByDesc('id');
-        if ($customer) $invoiceQuery->where('customer_id', $customer->id);
-        else $invoiceQuery->whereRaw('1=0');
-        if ($order && !$editInvoice) $invoiceQuery->where('sales_order_id', $order->id);
+        if ($customer) {
+            $invoiceQuery->where('customer_id', $customer->id);
+        } elseif (! $allBills) {
+            // Do not show every bill just because no customer is selected.
+            // The complete list is available only after explicitly selecting All.
+            $invoiceQuery->whereRaw('1=0');
+        }
+        if ($order && ! $editInvoice) $invoiceQuery->where('sales_order_id', $order->id);
+
+        // Date filtering belongs only to Bill History, not to the pending Voucher/SO grid.
+        $invoiceQuery->whereBetween('invoice_date', [$billFrom, $billTo]);
+
         $invoices = $invoiceQuery->limit(100)->get();
 
         if ($editInvoice) {
@@ -165,6 +229,9 @@ class BillingController extends Controller
 
         return response()->json([
             'customer' => $customer ? ['id'=>$customer->id,'name'=>$customer->name,'code'=>$customer->code] : null,
+            'all_bills' => $allBills,
+            'bill_from' => $billFrom,
+            'bill_to' => $billTo,
             'order' => $orderPayload,
             'editing_invoice' => $editInvoice ? $this->invoicePayload($editInvoice) : null,
             'trips' => $trips->map(function (Voucher $v) {
@@ -177,11 +244,13 @@ class BillingController extends Controller
                     'lr_no' => $v->lr_no,
                     'lorry_number' => $v->lorry_number,
                     'vehicle_type' => $v->vehicleType?->name,
+                    'company_id' => $v->company_id,
                     'company_name' => $v->company?->name,
                     'transport_name' => $v->company?->name,
                     'supplier' => $v->supplier?->name,
                     'description' => $v->description,
                     'other_charges' => (float) $v->other_charges,
+                    'actual_ton' => $v->actual_ton !== null ? (float) $v->actual_ton : null,
                     'billed' => (bool) $invoice,
                     'bill_no' => $invoice?->bill_no,
                     'invoice_id' => $invoice?->id,
@@ -244,18 +313,70 @@ class BillingController extends Controller
                     }
                 }
 
+                if ($vouchers->contains(fn (Voucher $voucher) => ! $voucher->company_id)) {
+                    throw ValidationException::withMessages([
+                        'voucher_ids' => 'Every selected truck must have a Company before billing.',
+                    ]);
+                }
+
+                $companyIds = $vouchers->pluck('company_id')->map(fn ($id) => (int) $id)->unique()->values();
+                if ($companyIds->count() !== 1) {
+                    throw ValidationException::withMessages([
+                        'voucher_ids' => 'One bill can contain trucks from only one Company. Please bill each Company separately.',
+                    ]);
+                }
+
+                $companyId = (int) $companyIds->first();
+                $series = BillNumberSeries::query()
+                    ->where('company_id', $companyId)
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $series) {
+                    throw ValidationException::withMessages([
+                        'voucher_ids' => 'Bill Number Series is not configured or is inactive for the selected Company.',
+                    ]);
+                }
+
+                [$billNumber, $usedNumber] = $this->nextAvailableBillNumber($series);
+
                 $count = $vouchers->count();
                 $otherCharges = round((float) $vouchers->sum('other_charges'), 2);
-                $freight = round((float) $validated['customer_freight'], 2);
+                $billingType = ($order->billing_type ?? 'trip') === 'ton' ? 'ton' : 'trip';
+                $ratePerTon = $billingType === 'ton' ? round((float) $order->rate_per_ton, 2) : null;
+                if ($billingType === 'ton') {
+                    if ($ratePerTon <= 0) {
+                        throw ValidationException::withMessages(['sales_order_id' => 'Rate per Ton is not configured on this Sales Order.']);
+                    }
+                    foreach ($vouchers as $voucher) {
+                        if ((float) $voucher->actual_ton <= 0) {
+                            throw ValidationException::withMessages([
+                                'voucher_ids' => 'Enter actual MT in Voucher Entry for LR '.($voucher->lr_no ?: $voucher->sr_no).' before creating the bill.',
+                            ]);
+                        }
+                    }
+                }
+                $totalTon = $billingType === 'ton' ? round((float) $vouchers->sum('actual_ton'), 3) : null;
+                $freight = $billingType === 'ton'
+                    ? round((float) $vouchers->sum(fn (Voucher $voucher) => round((float) $voucher->actual_ton * $ratePerTon, 2)), 2)
+                    : round((float) $validated['customer_freight'], 2);
+                if ($freight <= 0) {
+                    throw ValidationException::withMessages(['customer_freight' => 'Customer Freight must be greater than zero.']);
+                }
                 $tax = $this->taxAmounts($order->tax_mode, $freight, $otherCharges, (float) $order->gst_rate);
 
                 $invoice = InvoiceBatch::query()->create([
-                    'bill_no' => 'TMP-'.Str::uuid(),
+                    'company_id' => $companyId,
+                    'bill_no' => $billNumber,
                     'invoice_date' => $validated['invoice_date'],
                     'customer_id' => $order->customer_id,
                     'sales_order_id' => $order->id,
                     'tax_mode' => $tax['mode'],
                     'trip_count' => $count,
+                    'billing_type' => $billingType,
+                    'total_ton' => $totalTon,
+                    'rate_per_ton' => $ratePerTon,
                     'customer_freight' => $freight,
                     'gst_rate' => $tax['gst_rate'],
                     'gst_amount' => $tax['gst_amount'],
@@ -266,13 +387,13 @@ class BillingController extends Controller
                     'remarks' => filled($validated['remarks'] ?? null) ? trim($validated['remarks']) : null,
                     'created_by' => $request->user()?->id,
                 ]);
-                $invoice->update(['bill_no' => 'BILL-'.str_pad((string)$invoice->id, 6, '0', STR_PAD_LEFT)]);
 
                 foreach ($vouchers as $voucher) {
                     InvoiceItem::query()->create([
                         'invoice_batch_id' => $invoice->id,
                         'voucher_id' => $voucher->id,
-                        'rate' => 0,
+                        'quantity_ton' => $billingType === 'ton' ? (float) $voucher->actual_ton : null,
+                        'rate' => $billingType === 'ton' ? $ratePerTon : 0,
                         'taxable_amount' => 0,
                         'gst_rate' => 0,
                         'gst_amount' => 0,
@@ -282,6 +403,9 @@ class BillingController extends Controller
                 $this->syncInvoiceItemAmounts($invoice, $freight, $tax['gst_rate'], $tax['gst_amount']);
                 $this->storeVoucherAttachments($request, $vouchers, $filesWritten);
 
+                $series->next_number = $usedNumber + 1;
+                $series->save();
+
                 return $invoice;
             });
         } catch (\Throwable $e) {
@@ -290,6 +414,7 @@ class BillingController extends Controller
         }
 
         $invoice->loadCount('items')->loadSum('payments as paid_amount', 'amount')->load([
+            'company:id,name',
             'customer:id,name',
             'salesOrder:id,so_number',
             'attachments:id,invoice_batch_id,original_name,mime_type',
@@ -362,7 +487,11 @@ class BillingController extends Controller
                 }
 
                 $otherCharges = round((float) $vouchers->sum('other_charges'), 2);
-                $freight = round((float) $validated['customer_freight'], 2);
+                // Ton bills are a snapshot of actual voucher weight and agreed
+                // Rate/Ton. Editing date/remarks/attachments must not change freight.
+                $freight = ($locked->billing_type ?? 'trip') === 'ton'
+                    ? round((float) $locked->customer_freight, 2)
+                    : round((float) $validated['customer_freight'], 2);
                 $tax = $this->taxAmounts($locked->tax_mode, $freight, $otherCharges, (float) $locked->gst_rate);
                 $paid = round((float) $locked->payments()->sum('amount'), 2);
                 if ($tax['total_amount'] + 0.004 < $paid) {
@@ -401,6 +530,7 @@ class BillingController extends Controller
 
         $invoice = $invoice->fresh();
         $invoice->loadCount('items')->loadSum('payments as paid_amount', 'amount')->load([
+            'company:id,name',
             'customer:id,name',
             'salesOrder:id,so_number',
             'attachments:id,invoice_batch_id,original_name,mime_type',
@@ -463,6 +593,50 @@ class BillingController extends Controller
         return response()->json(['message'=>'Payment deleted.']);
     }
 
+    public function destroy(InvoiceBatch $invoice): JsonResponse
+    {
+        $filesToDelete = [];
+        $deletedBillNo = $invoice->bill_no;
+
+        DB::transaction(function () use ($invoice, &$filesToDelete, &$deletedBillNo) {
+            $locked = InvoiceBatch::query()
+                ->with('attachments:id,invoice_batch_id,stored_path')
+                ->lockForUpdate()
+                ->findOrFail($invoice->id);
+
+            $hasLegacyPayment = $locked->payments()->exists();
+            $hasPartyReceipt = CustomerPartyPayment::query()
+                ->where('invoice_batch_id', $locked->id)
+                ->exists();
+
+            if ($hasLegacyPayment || $hasPartyReceipt) {
+                throw ValidationException::withMessages([
+                    'invoice' => 'This bill has a Customer Receipt / Payment linked to it. Delete or reallocate that receipt first.',
+                ]);
+            }
+
+            $deletedBillNo = $locked->bill_no;
+            $filesToDelete = $locked->attachments
+                ->pluck('stored_path')
+                ->filter()
+                ->values()
+                ->all();
+
+            // invoice_items are removed by DB cascade. That releases the linked
+            // voucher/LR rows back to Pending Billing. Voucher attachments are
+            // intentionally kept because they belong to the LR, not the bill.
+            $locked->delete();
+        });
+
+        foreach ($filesToDelete as $path) {
+            Storage::disk('local')->delete($path);
+        }
+
+        return response()->json([
+            'message' => $deletedBillNo.' deleted. Its LR / Voucher entries are available for billing again.',
+        ]);
+    }
+
     public function attachment(InvoiceBatch $invoice, InvoiceAttachment $attachment): BinaryFileResponse
     {
         abort_unless($attachment->invoice_batch_id === $invoice->id, 404);
@@ -487,14 +661,13 @@ class BillingController extends Controller
     public function print(InvoiceBatch $invoice): View
     {
         $invoice->load([
-            'customer', 'salesOrder',
+            'company', 'customer', 'salesOrder',
             'items.voucher.company', 'items.voucher.vehicleType', 'items.voucher.supplier',
         ])->loadSum('payments as paid_amount', 'amount');
 
-        // Billing currently allows the user to choose the voucher rows. As requested,
-        // the invoice company is taken from the first selected voucher; the user is
-        // responsible for selecting vouchers from only one company in a bill.
-        $company = $invoice->items
+        // New invoices store their issuing Company directly. The voucher fallback
+        // keeps older historical invoices printable after this migration.
+        $company = $invoice->company ?: $invoice->items
             ->map(fn ($item) => $item->voucher?->company)
             ->filter()
             ->first();
@@ -511,6 +684,28 @@ class BillingController extends Controller
 
         $printSettings = PrintSetting::current();
         return view('sale.billing.print', compact('invoice', 'printSettings', 'company', 'companyBank'));
+    }
+
+    /** @return array{0:string,1:int} */
+    private function nextAvailableBillNumber(BillNumberSeries $series): array
+    {
+        $number = max(1, (int) $series->next_number);
+
+        for ($attempt = 0; $attempt < 100000; $attempt++, $number++) {
+            $candidate = $series->formatNumber($number);
+            $exists = InvoiceBatch::query()
+                ->where('company_id', $series->company_id)
+                ->where('bill_no', $candidate)
+                ->exists();
+
+            if (! $exists) {
+                return [$candidate, $number];
+            }
+        }
+
+        throw ValidationException::withMessages([
+            'bill_no' => 'Unable to find an unused Bill Number in this Company Series. Please review the Bill Number Series Master.',
+        ]);
     }
 
     private function taxAmounts(?string $mode, float $freight, float $otherCharges, float $selectedGstRate = 0.0): array
@@ -544,6 +739,28 @@ class BillingController extends Controller
         $items = $invoice->items()->orderBy('id')->lockForUpdate()->get();
         $count = $items->count();
         if ($count === 0) return;
+
+        if (($invoice->billing_type ?? 'trip') === 'ton') {
+            // InvoiceItem stores the actual MT and rate snapshot for each LR.
+            // Never divide freight equally between different-weight trucks.
+            $allocatedGst = 0.0;
+            foreach ($items->values() as $index => $item) {
+                $rate = round((float) ($item->rate ?: $invoice->rate_per_ton), 2);
+                $taxable = round((float) $item->quantity_ton * $rate, 2);
+                $gstAmount = $index === $count - 1
+                    ? round($gstTotal - $allocatedGst, 2)
+                    : round($taxable * $gstRate / 100, 2);
+                $allocatedGst = round($allocatedGst + $gstAmount, 2);
+                $item->update([
+                    'rate' => $rate,
+                    'taxable_amount' => $taxable,
+                    'gst_rate' => $gstRate,
+                    'gst_amount' => $gstAmount,
+                    'line_total' => round($taxable + $gstAmount, 2),
+                ]);
+            }
+            return;
+        }
 
         $baseShare = floor(($total / $count) * 100) / 100;
         $gstShare = floor(($gstTotal / $count) * 100) / 100;
@@ -611,6 +828,7 @@ class BillingController extends Controller
     private function invoicePayload(InvoiceBatch $invoice): array
     {
         $invoice->loadMissing([
+            'company:id,name',
             'customer:id,name',
             'salesOrder:id,so_number',
             'attachments:id,invoice_batch_id,original_name,mime_type',
@@ -652,6 +870,8 @@ class BillingController extends Controller
 
         return [
             'id'=>$invoice->id,
+            'company_id'=>$invoice->company_id,
+            'company_name'=>$invoice->company?->name,
             'bill_no'=>$invoice->bill_no,
             'invoice_date'=>$invoice->invoice_date?->format('d-m-Y'),
             'invoice_date_raw'=>$invoice->invoice_date?->toDateString(),
@@ -660,6 +880,9 @@ class BillingController extends Controller
             'sales_order_id'=>$invoice->sales_order_id,
             'so_number'=>$invoice->salesOrder?->so_number,
             'trip_count'=>(int)($invoice->items_count ?? $invoice->trip_count),
+            'billing_type'=>$invoice->billing_type ?: 'trip',
+            'total_ton'=>(float) ($invoice->total_ton ?? 0),
+            'rate_per_ton'=>(float) ($invoice->rate_per_ton ?? 0),
             'voucher_ids'=>$invoice->items->pluck('voucher_id')->map(fn ($id)=>(int)$id)->values(),
             'lr_numbers'=>$lrNumbers,
             'lr_numbers_text'=>$lrNumbers->implode(', '),
