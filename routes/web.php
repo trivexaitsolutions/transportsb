@@ -13,6 +13,8 @@ use App\Http\Controllers\BillNumberSeriesController;
 use App\Http\Controllers\CashBookController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\BillRegisterController;
+use App\Http\Controllers\ConsigneeNoteController;
+use App\Http\Controllers\ExpenseController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => auth()->check() ? redirect()->route('sale.orders.index') : redirect()->route('login'));
@@ -52,6 +54,25 @@ Route::middleware('auth')->group(function () {
         Route::get('/bills/{invoice}/payments', [BillingController::class, 'payments'])->name('billing.payments');
         Route::post('/bills/{invoice}/payments', [BillingController::class, 'storePayment'])->name('billing.payments.store');
         Route::delete('/bills/{invoice}/payments/{payment}', [BillingController::class, 'destroyPayment'])->name('billing.payments.destroy');
+    });
+
+    // Standalone consignment note: no link to voucher, bill or sales-order records.
+    Route::prefix('consignee-notes')->name('consignee-notes.')->group(function () {
+        Route::get('/', [ConsigneeNoteController::class, 'index'])->name('index');
+        Route::post('/', [ConsigneeNoteController::class, 'store'])->name('store');
+        Route::put('/{consigneeNote}', [ConsigneeNoteController::class, 'update'])->name('update');
+        Route::get('/{consigneeNote}/print', [ConsigneeNoteController::class, 'print'])->name('print');
+    });
+
+    // Expenses are reference-only; no bank/cash transactions are posted.
+    Route::prefix('expenses')->name('expenses.')->group(function () {
+        Route::get('/', [ExpenseController::class, 'index'])->name('index');
+        Route::post('/', [ExpenseController::class, 'store'])->name('store');
+        Route::put('/{expense}', [ExpenseController::class, 'update'])->name('update');
+        Route::get('/master', [ExpenseController::class, 'master'])->name('master');
+        Route::post('/types', [ExpenseController::class, 'storeType'])->name('types.store');
+        Route::put('/types/{expenseType}', [ExpenseController::class, 'updateType'])->name('types.update');
+        // Intentionally no DELETE endpoint for expense types.
     });
 
     Route::prefix('payments')->name('payments.')->group(function () {

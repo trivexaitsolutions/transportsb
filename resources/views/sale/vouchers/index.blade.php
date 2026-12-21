@@ -17,11 +17,14 @@
             <form id="rangeForm" method="GET" class="flex items-end gap-3">
                 <label><span class="mb-1 block text-[10px] font-black uppercase text-slate-500">From Date</span><input id="fromDate" name="from_date" type="date" value="{{ $fromDate }}" class="date-input" autofocus></label>
                 <label><span class="mb-1 block text-[10px] font-black uppercase text-slate-500">To Date</span><input id="toDate" name="to_date" type="date" value="{{ $toDate }}" class="date-input"></label>
+                <label><span class="mb-1 block text-[10px] font-black uppercase text-slate-500">Search LR No.</span><input id="lrSearch" name="lr_search" value="{{ $lrSearch ?? '' }}" maxlength="100" placeholder="LR Number..." class="date-input w-40"></label>
+                <button type="submit" id="searchLrBtn" class="vbtn" style="height:36px">Search</button>
+                <button type="button" id="clearLrBtn" class="vbtn" style="height:36px">Clear</button>
             </form>
             <div class="ml-auto text-right"><div id="saveState" class="status-msg ok">No unsaved changes</div><button type="button" id="closeVoucherWorkspace" class="mt-1 h-8 w-8 border border-slate-300 bg-white font-black">×</button></div>
         </div>
         <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[10px] font-bold text-slate-600">
-            <span><b>From / To Date</b> Change dates to load trips</span><span><b>Enter on empty selector</b> Open selector</span><span><b>Enter on selected selector</b> Next cell</span><span><b>Backspace</b> Clear complete selection/date</span><span><b>← →</b> Previous / next cell</span><span><b>↑ ↓</b> Same column</span><span><b>Tab</b> Focus Save All</span><span><b>Ctrl+S</b> Save all rows</span><span><b>Esc</b> Close page</span>
+            <span><b>From / To Date</b> Change dates to load trips</span><span><b>LR Search</b> Finds saved LRs across all dates (ignores From / To Date)</span><span><b>Enter on empty selector</b> Open selector</span><span><b>Enter on selected selector</b> Next cell</span><span><b>Backspace</b> Clear complete selection/date</span><span><b>← →</b> Previous / next cell</span><span><b>↑ ↓</b> Same column</span><span><b>Tab</b> Focus Save All</span><span><b>Ctrl+S</b> Save all rows</span><span><b>Esc</b> Close page</span>
         </div>
     </div>
 
@@ -53,6 +56,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     const initialOrder=@json($initialOrder ?? null);
     const routes={range:@json(route('sale.vouchers.index')),save:@json(route('sale.vouchers.save-all')),base:@json(url('/sale/vouchers')),soOptions:@json(route('sale.orders.options')),billing:@json(route('sale.billing.index'))};
     const body=document.getElementById('voucherBody'),wrap=document.getElementById('gridWrap'),fromDate=document.getElementById('fromDate'),toDate=document.getElementById('toDate'),saveState=document.getElementById('saveState'),saveBtn=document.getElementById('saveAllBtn');
+    const lrSearch=document.getElementById('lrSearch');
     const fieldOrder=['company_id','lr_date','lr_no','vehicle_type_id','lorry_number','sales_order_id','actual_ton','supplier_id','supplier_freight','advance_paid','advance_mode','hamali_loading','hamali_unloading','other_charges','remarks'];
     const selectorDefs={company_id:{type:'companies',title:'Select Company',label:'company_name'},vehicle_type_id:{type:'vehicle-types',title:'Select Vehicle Type',label:'vehicle_type_name'},sales_order_id:{title:'Select Sales Order',label:'so_number',so:true},supplier_id:{type:'suppliers',title:'Select Supplier / Transporter',label:'supplier_name'}};
     // Helpers must exist before normalizeRow() is used to build the initial grid.
@@ -150,7 +154,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         }
         const payload=rows.filter(savableRow).map(r=>({id:r.id,lr_date:r.lr_date||fromDate.value,sales_order_id:r.sales_order_id,company_id:r.company_id,lr_no:r.lr_no||null,vehicle_type_id:r.vehicle_type_id,lorry_number:r.lorry_number||null,supplier_id:r.supplier_id,actual_ton:r.billing_type==='ton'?(r.actual_ton||null):null,supplier_freight:num(r.supplier_freight),advance_paid:num(r.advance_paid),advance_mode:r.advance_mode||null,hamali_loading:num(r.hamali_loading),hamali_unloading:num(r.hamali_unloading),other_charges:num(r.other_charges),remarks:r.remarks||null,description:r.description||null}));
         setStatus('Saving...');
-        try{const res=await fetch(routes.save,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrf},body:JSON.stringify({from_date:fromDate.value,to_date:toDate.value,rows:payload})});const data=await res.json();if(!res.ok)throw new Error(Object.values(data.errors||{})[0]?.[0]||data.message||'Save failed');dirty=false;window.AppToastNext?.(data.message||'Voucher entries saved successfully.','success');window.location.href=data.redirect;}catch(err){setStatus(err.message||'Save failed','error');window.AppToast?.(err.message||'Save failed','error',5500);}
+        try{const res=await fetch(routes.save,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrf},body:JSON.stringify({from_date:fromDate.value,to_date:toDate.value,lr_search:lrSearch.value.trim(),rows:payload})});const data=await res.json();if(!res.ok)throw new Error(Object.values(data.errors||{})[0]?.[0]||data.message||'Save failed');dirty=false;window.AppToastNext?.(data.message||'Voucher entries saved successfully.','success');window.location.href=data.redirect;}catch(err){setStatus(err.message||'Save failed','error');window.AppToast?.(err.message||'Save failed','error',5500);}
     }
     function addRow(){rows.push(blankRow());selectedIndex=rows.length-1;render();setTimeout(()=>focusCell(selectedIndex,fieldOrder[0],false),0);}
     async function deleteSelected(){const r=rows[selectedIndex];if(!r)return;if(r.id){if(!confirm('Delete this voucher trip?'))return;try{const res=await fetch(routes.base+'/'+r.id,{method:'DELETE',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf}});let data={};try{data=await res.json();}catch(_e){}if(!res.ok)throw new Error(data.message||'This voucher trip cannot be deleted.');rows.splice(selectedIndex,1);selectedIndex=Math.max(0,selectedIndex-1);render();markSaved();window.AppToast?.(data.message||'Voucher trip deleted.','success');}catch(err){window.AppToast?.(err.message||'This voucher trip cannot be deleted.','error',5500);}return;}rows.splice(selectedIndex,1);if(!rows.length)rows.push(blankRow());selectedIndex=Math.max(0,selectedIndex-1);render();markDirty();}
@@ -163,6 +167,7 @@ document.addEventListener('DOMContentLoaded',()=>{
             const url=new URL(routes.range,window.location.origin);
             url.searchParams.set('from_date',fromDate.value);
             url.searchParams.set('to_date',toDate.value);
+            if(lrSearch.value.trim())url.searchParams.set('lr_search',lrSearch.value.trim());
             const res=await fetch(url,{headers:{Accept:'application/json'}});
             const data=await res.json();
             if(!res.ok)throw new Error(data.message||'Unable to load voucher entries.');
@@ -185,6 +190,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         if(e.key==='Backspace'){e.preventDefault();toDate.value='';return;}
         if(e.key==='Enter'){e.preventDefault();if(!toDate.value){toDate.showPicker?.();return;}requestRange(true);return;}
     });
+    document.getElementById('rangeForm').addEventListener('submit',e=>{e.preventDefault();requestRange(false);});
+    document.getElementById('clearLrBtn').addEventListener('click',()=>{lrSearch.value='';requestRange(false);});
     let reloadTimer=null;[fromDate,toDate].forEach(x=>x.addEventListener('change',()=>{clearTimeout(reloadTimer);reloadTimer=setTimeout(()=>requestRange(false),120);}));
     document.getElementById('addRowBtn').addEventListener('click',addRow);document.getElementById('deleteRowBtn').addEventListener('click',deleteSelected);saveBtn.addEventListener('click',saveAll);document.getElementById('closeVoucherWorkspace').addEventListener('click',()=>{if(dirty&&!confirm('Unsaved voucher changes will be lost. Continue?'))return;window.AppPageExit?.('#nav-sale');});
 

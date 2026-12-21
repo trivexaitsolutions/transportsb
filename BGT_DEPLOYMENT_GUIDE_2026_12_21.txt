@@ -1,0 +1,48 @@
+XYZ TRANSPORT / BOMBAY GOODS TRANSPORT CO.
+21 December 2026 - Update package (3 requested changes)
+
+BACKUP FIRST:
+1) Export a fresh full live backup of u547273142_bgt from phpMyAdmin.
+2) Download a copy of all existing deployed Laravel code, .env and storage files.
+3) Never import the old u547273142_hardware database into live.
+
+DEPLOY (recommended for Hostinger shared hosting; phpMyAdmin, no SSH needed):
+1) Extract BGT_TRANSPORT_UPDATED_2026_12_21.zip to your application ROOT (not the public directory), preserving folders.
+   Important: This zip purposely omits secrets (.env), testing SQL and local cache files.
+   Preserve existing live .env, public/.htaccess, and existing uploaded files in storage.
+   Replace only application code; don't erase the production storage folder.
+2) Open phpMyAdmin, select u547273142_bgt, then Import BGT_PATCH_2026_12_21.sql.
+3) Ensure that the new tables exist: consignee_notes, expense_types, expenses.
+4) Clear Laravel caches. With SSH: php artisan optimize:clear. Without SSH: delete the
+   cached PHP config/route/view files under bootstrap/cache (NOT .gitignore) and
+   compiled Blade view cache files in storage/framework/views (NOT .gitignore).
+5) Sign in and verify the new navigation links.
+
+MIGRATION CAUTION:
+The live SQL dump has newer Ton-Based columns although the migrations history may
+not list the original Ton-Based migration. The old migration code has been changed
+to avoid duplicate columns, but do not run `php artisan migrate` on this shared
+host merely to deploy this release; use the standalone SQL patch above.
+Do not run migrations or alter the existing migrations table without checking it.
+
+NEW ROUTES:
+/sale/vouchers                 LR No. search within selected date range
+/consignee-notes              list, date filters, new/edit, save / save and print
+/expenses                     expense list and new/edit modal
+/expenses/master              expense type master; ADD and EDIT only (NO DELETE)
+
+SMOKE TESTS:
+- Voucher Entry: filter within a wide From/To date range; LR search works, Clear restores rows.
+- Consignee Notes: New with unique LR; save; find by date; edit; print A4 landscape.
+  Enable A4 landscape, scale 100%, margins NONE / printer minimum for best layout.
+- Expense Master: create 'Diesel', edit to 'Diesel / Fuel'; existing expenses keep type.
+  Confirm there is no Delete option or DELETE route for expense types.
+- Expense Entry: Cash expense saves without Bank; Bank expense requires bank selector,
+  which loads active banks from existing Bank Master; Note can be empty.
+- Confirm cash_transactions, bank_transactions, bank opening balances are unchanged.
+- Check all old sales order, voucher and invoice screens continue to work.
+
+IMPORTANT:
+Actual live server operations and printer calibration were NOT performed from ChatGPT.
+The print matches the provided LR sample's organization and field placement; final physical
+print scale / paper alignment should be checked once against the preprinted sample.

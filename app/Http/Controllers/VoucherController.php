@@ -32,8 +32,14 @@ class VoucherController extends Controller
                 ->find($initialOrderId);
         }
 
+        // A non-empty LR number search must find saved vouchers across all dates.
+        // Without an LR search, keep the usual From/To Date filtering.
+        $lrSearch = trim((string) $request->input('lr_search', ''));
+        $lrSearch = mb_substr($lrSearch, 0, 100);
+
         $entries = Voucher::query()
-            ->whereBetween('lr_date', [$from, $to])
+            ->when($lrSearch === '', fn ($query) => $query->whereBetween('lr_date', [$from, $to]))
+            ->when($lrSearch !== '', fn ($query) => $query->where('lr_no', 'like', '%'.addcslashes($lrSearch, '%_\\').'%'))
             ->with([
                 'salesOrder:id,so_number,customer_id,from_location,to_location,per_trip_cost,trips_quantity,billing_type,total_ton,rate_per_ton',
                 'salesOrder.customer:id,name,code',
@@ -60,6 +66,7 @@ class VoucherController extends Controller
             return response()->json([
                 'from_date' => $from,
                 'to_date' => $to,
+                'lr_search' => $lrSearch,
                 'rows' => $rows,
             ]);
         }
@@ -67,6 +74,7 @@ class VoucherController extends Controller
         return view('sale.vouchers.index', [
             'fromDate' => $from,
             'toDate' => $to,
+            'lrSearch' => $lrSearch,
             'rows' => $rows,
             'initialOrder' => $initialOrder ? [
                 'id' => $initialOrder->id,
@@ -90,6 +98,7 @@ class VoucherController extends Controller
         $validated = $request->validate([
             'from_date' => ['required', 'date_format:Y-m-d'],
             'to_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:from_date'],
+            'lr_search' => ['nullable', 'string', 'max:100'],
             'rows' => ['array'],
             'rows.*.id' => ['nullable', 'integer', 'distinct', 'exists:vouchers,id'],
             'rows.*.lr_date' => ['required', 'date_format:Y-m-d'],
@@ -121,7 +130,8 @@ class VoucherController extends Controller
             }
             $validated['rows'][$index]['company_id'] = $companyId;
 
-            if ($row['lr_date'] < $validated['from_date'] || $row['lr_date'] > $validated['to_date']) {
+            // Search results can be from any date; allow Save All to edit them.
+            if (empty($validated['lr_search']) && ($row['lr_date'] < $validated['from_date'] || $row['lr_date'] > $validated['to_date'])) {
                 throw ValidationException::withMessages([
                     'rows.'.$index.'.lr_date' => 'LR Date must be within the selected From Date and To Date.',
                 ]);
@@ -235,7 +245,7 @@ class VoucherController extends Controller
 
         return response()->json([
             'message' => 'Voucher entries saved successfully.',
-            'redirect' => route('sale.vouchers.index', ['from_date' => $validated['from_date'], 'to_date' => $validated['to_date']]),
+            'redirect' => route('sale.vouchers.index', ['from_date' => $validated['from_date'], 'to_date' => $validated['to_date'], 'lr_search' => $validated['lr_search'] ?? null]),
         ]);
     }
 
